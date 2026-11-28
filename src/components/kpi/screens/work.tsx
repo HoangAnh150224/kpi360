@@ -1,3 +1,4 @@
+import { EvidenceInput } from "../Evidence";
 import { useMemo, useState, type ComponentType } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import { AlarmClock, CalendarDays, CheckCheck, CheckCircle2, Eye, FileText, Hourglass, KanbanSquare, List, ListTodo, Plus, Printer, Save, Send, Timer } from "lucide-react";
@@ -159,7 +160,7 @@ function Register() {
             <Field label="Ngày bắt đầu"><Input type="date" value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} /></Field>
             <Field label="Hạn hoàn thành" required error={err["due"]}><Input type="date" value={v.due} onChange={(e) => setV({ ...v, due: e.target.value })} /></Field>
             <Field label="Lý do đăng ký" required error={err["reason"]} className="sm:col-span-2"><Textarea rows={2} value={v.reason} onChange={(e) => setV({ ...v, reason: e.target.value })} maxLength={500} /></Field>
-            <Field label="Tài liệu đính kèm" className="sm:col-span-2"><Input type="file" onChange={(e) => setV({ ...v, file: e.target.files?.[0]?.name ?? "" })} /></Field>
+            <Field label="Tài liệu đính kèm" className="sm:col-span-2"><EvidenceInput value={v.file} onChange={(file) => setV({ ...v, file })} /></Field>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Hủy bỏ</Button><Button variant="outline" onClick={() => save(false)}><Save />Lưu nháp</Button><Button onClick={() => save(true)}><Send />Gửi phê duyệt</Button></DialogFooter>
         </DialogContent>

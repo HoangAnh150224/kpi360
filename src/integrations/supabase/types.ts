@@ -95,6 +95,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      kpi_commit: {
+        Args: { _changes: Json; _user_id: string }
+        Returns: boolean
+      }
       kpi_dump: { Args: { _collections?: string[] }; Returns: Json }
     }
     Enums: {

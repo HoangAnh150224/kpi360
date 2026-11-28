@@ -29,7 +29,7 @@ function ResetPassword() {
   useEffect(() => {
     const recovery = window.location.hash.includes("type=recovery");
     const { data: sub } = supabase.auth.onAuthStateChange((ev, session) => { if (ev === "PASSWORD_RECOVERY" || (recovery && session)) setReady(true); });
-    void supabase.auth.getSession().then(({ data }) => setReady((r) => r ?? (data.session ? true : recovery ? null : false)));
+    void supabase.auth.getSession().then(({ data }) => setReady((r) => r ?? (recovery && data.session ? true : recovery ? null : false)));
     const t = setTimeout(() => setReady((r) => r ?? false), 6000);
     return () => { sub.subscription.unsubscribe(); clearTimeout(t); };
   }, []);

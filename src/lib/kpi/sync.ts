@@ -9,7 +9,7 @@ export const DOC_KEYS: [DocKey, ...DocKey[]] = [...LISTS, "config", "meta"];
 const NEWEST_FIRST: ListKey[] = ["notices", "audit"];
 
 export type Doc = Record<string, unknown>;
-export interface Change { c: DocKey; id: string; data: Doc | null }
+export interface Change { c: DocKey; id: string; data: Doc | null; expected?: Doc | null }
 
 export function keyOf(c: ListKey, x: Doc): string {
   return String(c === "ranks" ? x["staffId"] : c === "orgEvals" ? x["unitId"] : x["id"]);
@@ -24,13 +24,13 @@ export function diffDb(prev: Db, next: Db): Change[] {
     if (a === b) continue;
     const old = new Map(a.map((x) => [keyOf(c, x), x]));
     const ups: Change[] = [];
-    for (const x of b) { const id = keyOf(c, x); if (old.get(id) !== x) ups.push({ c, id, data: x }); old.delete(id); }
+    for (const x of b) { const id = keyOf(c, x); if (old.get(id) !== x) ups.push({ c, id, data: x, expected: old.get(id) ?? null }); old.delete(id); }
     if (NEWEST_FIRST.includes(c)) ups.reverse();
     out.push(...ups);
-    for (const id of old.keys()) out.push({ c, id, data: null });
+    for (const id of old.keys()) out.push({ c, id, data: null, expected: a.find((x) => keyOf(c, x) === id) ?? null });
   }
-  if (prev.config !== next.config) out.push({ c: "config", id: "main", data: next.config as unknown as Doc });
-  if (prev.personas !== next.personas) out.push({ c: "meta", id: "personas", data: next.personas as unknown as Doc });
+  if (prev.config !== next.config) out.push({ c: "config", id: "main", data: next.config as unknown as Doc, expected: prev.config as unknown as Doc });
+  if (prev.personas !== next.personas) out.push({ c: "meta", id: "personas", data: next.personas as unknown as Doc, expected: prev.personas as unknown as Doc });
   return out;
 }
 

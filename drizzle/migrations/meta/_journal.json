@@ -8,6 +8,20 @@
       "when": 1795858937850,
       "tag": "0000_kpi360_cloud_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795863233478,
+      "tag": "0001_kpi_atomic_commit",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795863527150,
+      "tag": "0002_kpi_evidence_upload",
+      "breakpoints": true
     }
   ]
 }

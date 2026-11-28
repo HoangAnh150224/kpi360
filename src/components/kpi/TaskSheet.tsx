@@ -1,5 +1,6 @@
+import { EvidenceInput, EvidenceLink } from "./Evidence";
 import { useEffect, useState } from "react";
-import { BadgeCheck, Paperclip, Send, Save } from "lucide-react";
+import { BadgeCheck, Send, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,7 +44,7 @@ export function ConfirmDialog({ a, onClose }: { a: Assignment | null; onClose: (
           <Info label="Khối lượng giao">{fmt(a.qty)} {a.unit}</Info><Info label="Báo cáo hoàn thành">{fmt(a.done)} {a.unit}</Info>
           <Info label="Khối lượng quy đổi">{fmt(a.qty * a.w)}</Info><Info label="Hạn / hoàn thành">{fmtDate(a.due)} / {fmtDate(a.doneAt)}</Info>
           <Info label="Số lần chưa đạt">{a.fails}</Info><Info label="Số lần chậm">{a.lates}</Info>
-          <div className="col-span-2"><dt className="text-xs text-muted-foreground">Minh chứng</dt><dd className="flex flex-wrap gap-1 text-xs">{a.evidence.length ? a.evidence.map((f) => <Pill key={f}><Paperclip className="mr-1 h-3 w-3" />{f}</Pill>) : "Chưa có"}</dd></div>
+          <div className="col-span-2"><dt className="text-xs text-muted-foreground">Minh chứng</dt><dd className="flex flex-wrap gap-1 text-xs">{a.evidence.length ? a.evidence.map((f) => <EvidenceLink key={f} file={f} />) : "Chưa có"}</dd></div>
         </dl>
         {a.result ? <p className="text-xs text-muted-foreground">Kết quả báo cáo: {a.result}</p> : null}
         <div className="grid gap-3 sm:grid-cols-4">
@@ -88,7 +89,7 @@ function UpdateForm({ a }: { a: Assignment }) {
         <Field label="Tỷ lệ hoàn thành"><Input readOnly value={`${fmt(Math.min(100, (v.done / a.qty) * 100))}%`} className="h-8 bg-muted" /></Field>
         <Field label="Ngày hoàn thành thực tế"><Input type="date" value={v.doneAt} max={DEMO_TODAY} onChange={(e) => setV({ ...v, doneAt: e.target.value })} className="h-8" /></Field>
         <Field label="Đánh giá chất lượng sơ bộ"><Sel value={v.quality} onChange={(x) => setV({ ...v, quality: x })} options={["Đạt", "Đạt một phần", "Cần hoàn thiện"].map((x) => ({ v: x, l: x }))} /></Field>
-        <Field label="Tệp minh chứng" error={err["file"]}><Input type="file" className="h-8 text-xs" onChange={(e) => setV({ ...v, file: e.target.files?.[0]?.name ?? "" })} /></Field>
+        <Field label="Tệp minh chứng" error={err["file"]}><EvidenceInput value={v.file} className="h-8 text-xs" onChange={(file) => setV({ ...v, file })} /></Field>
         <Field label="Kết quả thực hiện, sản phẩm đầu ra" className="sm:col-span-3" error={err["result"]}><Textarea rows={2} value={v.result} onChange={(e) => setV({ ...v, result: e.target.value })} /></Field>
         <Field label="Khó khăn, vướng mắc" className="sm:col-span-3"><Input value={v.issue} onChange={(e) => setV({ ...v, issue: e.target.value })} className="h-8" /></Field>
         <Field label="Nguyên nhân chậm tiến độ" error={err["late"]} className="sm:col-span-2"><Input value={v.lateReason} onChange={(e) => setV({ ...v, lateReason: e.target.value })} className="h-8" /></Field>
@@ -129,7 +130,7 @@ export function TaskSheet() {
                 {tpl ? <div className="rounded-md bg-muted p-3 text-xs"><p><b>Sản phẩm đầu ra:</b> {tpl.output}</p><p><b>Tiêu chuẩn chất lượng:</b> {tpl.quality}</p><p><b>Yêu cầu tiến độ:</b> {tpl.timing}</p><p><b>Yêu cầu minh chứng:</b> {tpl.evidence}</p></div> : null}
                 {a.note ? <p className="text-xs"><b>Ghi chú:</b> {a.note}</p> : null}
                 {a.result ? <p className="text-xs"><b>Kết quả thực hiện:</b> {a.result}</p> : null}
-                <div><h3 className="mb-1 text-sm font-semibold">Sản phẩm và minh chứng</h3><div className="flex flex-wrap gap-1.5">{a.evidence.length ? a.evidence.map((f) => <button key={f} type="button" className="cursor-pointer" onClick={() => toast.info(`Tệp “${f}” là minh chứng giả lập, không có nội dung để tải.`)}><Pill><Paperclip className="mr-1 h-3 w-3" />{f}</Pill></button>) : <span className="text-xs text-muted-foreground">Chưa có minh chứng</span>}</div></div>
+                <div><h3 className="mb-1 text-sm font-semibold">Sản phẩm và minh chứng</h3><div className="flex flex-wrap gap-1.5">{a.evidence.length ? a.evidence.map((f) => <EvidenceLink key={f} file={f} />) : <span className="text-xs text-muted-foreground">Chưa có minh chứng</span>}</div></div>
                 {mine && !locked && ["da_giao", "dang_thuc_hien", "yeu_cau_bo_sung"].includes(a.status) ? <UpdateForm a={a} /> : null}
                 {mgr && !locked ? <div className="flex flex-wrap gap-2">
                   {a.status === "cho_xac_nhan" ? <Button size="sm" onClick={() => setCf(a)}><BadgeCheck />Xác nhận kết quả</Button> : null}

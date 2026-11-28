@@ -1,0 +1,2 @@
+CREATE POLICY "KPI users upload own evidence" ON storage.objects FOR INSERT TO authenticated WITH CHECK (bucket_id = 'kpi-evidence' AND (storage.foldername(name))[1] = auth.uid()::text AND EXISTS(SELECT 1 FROM public.profiles WHERE id = auth.uid() AND locked = false));
+CREATE POLICY "KPI users read own evidence" ON storage.objects FOR SELECT TO authenticated USING (bucket_id = 'kpi-evidence' AND (storage.foldername(name))[1] = auth.uid()::text AND EXISTS(SELECT 1 FROM public.profiles WHERE id = auth.uid() AND locked = false));

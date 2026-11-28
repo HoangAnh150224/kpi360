@@ -51,6 +51,7 @@ function SignIn({ setup }: { setup: boolean }) {
   const [mode, setMode] = useState<"in" | "forgot">("in");
   const [email, setEmail] = useState(""); const [pw, setPw] = useState(""); const [pw2, setPw2] = useState("");
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [setupCode, setSetupCode] = useState("");
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr("");
     const mail = email.trim().toLowerCase();
@@ -66,7 +67,7 @@ function SignIn({ setup }: { setup: boolean }) {
       if (setup) {
         if (pw.length < 8) return setErr("Mật khẩu tối thiểu 8 ký tự");
         if (pw !== pw2) return setErr("Mật khẩu nhập lại không khớp");
-        const r = await setupAdmin({ data: { email: mail, password: pw } });
+        const r = await setupAdmin({ data: { email: mail, password: pw, setupCode } });
         if (!r.ok) return setErr(r.error);
       }
       const { error } = await supabase.auth.signInWithPassword({ email: mail, password: pw });
@@ -78,6 +79,7 @@ function SignIn({ setup }: { setup: boolean }) {
   return (
     <AuthFrame title={title} desc={desc}>
       <form onSubmit={submit} className="space-y-4" noValidate>
+        {setup ? <Field label="Mã thiết lập" required><Input type="password" autoComplete="off" value={setupCode} onChange={(e) => setSetupCode(e.target.value)} /></Field> : null}
         <Field label="Email" required><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         {mode === "in" ? <Field label="Mật khẩu" required><Input type="password" autoComplete={setup ? "new-password" : "current-password"} value={pw} onChange={(e) => setPw(e.target.value)} /></Field> : null}
         {mode === "in" && setup ? <Field label="Nhập lại mật khẩu" required><Input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field> : null}

@@ -46,6 +46,22 @@ export function checkChanges(db: Db, olds: Map<string, Doc>, changes: Change[]):
   const one = (ch: Change): string | null => {
     const old = olds.get(`${ch.c}/${ch.id}`), neu = ch.data;
     const k = neu ? changedKeys(old, neu) : [];
+    if (neu && (ch.c === "assignments" || ch.c === "evals")) {
+      const month = neu["month"];
+      if (typeof month !== "number" || !Number.isInteger(month) || month < 1 || month > 12) return "Tháng đánh giá không hợp lệ";
+      if (ch.c === "assignments") {
+        for (const field of ["w", "qty", "done", "accepted", "quality", "onTime", "fails", "lates"]) {
+          const n = neu[field];
+          if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return "Khối lượng và hệ số nhiệm vụ phải là số không âm";
+        }
+        if (Number(neu["quality"]) > Number(neu["accepted"]) || Number(neu["onTime"]) > Number(neu["accepted"])) return "Chất lượng và tiến độ không được vượt khối lượng công nhận";
+      } else {
+        for (const field of ["self", "mgr"]) {
+          const arr = neu[field];
+          if (arr != null && (!Array.isArray(arr) || arr.some((n) => typeof n !== "number" || !Number.isFinite(n) || n < 0))) return "Điểm đánh giá phải là số không âm";
+        }
+      }
+    }
     switch (ch.c) {
       case "config": {
         if (!P("config")) return no("thay đổi cấu hình hệ thống");
@@ -171,14 +187,18 @@ export function scopeDb(db: Db): Db {
   const ids = scopeIds(db);
   const myName = db.staff.find((s) => s.id === me)?.name;
   const seeAudit = role === "qt_don_vi";
-  const reply = db.config.perms?.[role]?.includes("petition_reply");
+  const org = db.staff.find((s) => s.id === me)?.orgId;
+  const managerIds = new Set(db.staff.filter((s) => ids.has(s.id)).map((s) => s.managerId));
   return {
     ...db,
-    staff: db.staff.map((s) => (ids.has(s.id) ? s : { ...s, phone: "", email: "", discipline: null })),
+    staff: db.staff.filter((s) => ids.has(s.id) || managerIds.has(s.id)).map((s) => (ids.has(s.id) ? s : { ...s, phone: "", email: "", discipline: null })),
     assignments: db.assignments.filter((x) => ids.has(x.staffId)),
     evals: db.evals.filter((x) => ids.has(x.staffId)),
     ranks: db.ranks.filter((x) => ids.has(x.staffId)),
-    petitions: reply ? db.petitions : db.petitions.filter((x) => ids.has(x.staffId)),
+    petitions: db.petitions.filter((x) => ids.has(x.staffId)),
+    orgEvals: db.orgEvals.filter((x) => db.units.find((u) => u.id === x.unitId)?.orgId === org),
+    meetings: db.meetings.filter((x) => x.attendeeIds.includes(me) || x.evaluateeIds.some((id) => ids.has(id)) || (role !== "can_bo" && db.units.find((u) => u.id === x.unitId)?.orgId === org)),
+    plans: db.plans.filter((x) => db.units.find((u) => u.id === x.unitId)?.orgId === org),
     notices: db.notices.filter((n) => n.to === me || n.roles.includes(role) || (!n.to && n.roles.length === 0)),
     audit: seeAudit ? db.audit : db.audit.filter((a) => a.by === myName),
   };

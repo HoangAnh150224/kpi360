@@ -3,13 +3,13 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
-import type { Evaluation, RoleKey } from "./types";
-import { DOC_KEYS, type Change, type Doc } from "./sync";
+import type { Evaluation, RankKey, RoleKey, YearRank } from "./types";
+import { DOC_KEYS, deepEq, type Change, type Doc } from "./sync";
 import { checkChanges, scopeDb } from "./guard";
 import { buildIx, computeScore } from "./calc";
-import { rankViolations } from "./actions";
+import { capStats, rankViolations } from "./actions";
 import { nowStamp } from "./format";
-import { accountCount, createAccountRow, deleteAccountRow, dumpDb, fetchDocs, listAccountRows, updateAccountRow, writeChanges, type AccountRow } from "./cloud.server";
+import { atomicChanges, accountCount, createAccountRow, deleteAccountRow, dumpDb, fetchDocs, listAccountRows, updateAccountRow, writeChanges, type AccountRow } from "./cloud.server";
 
 const ROLE_KEYS = ["can_bo", "quan_ly", "cap_pho", "dung_dau", "tccb", "tv_hop", "cap_uy", "tham_quyen", "giam_sat", "qt_don_vi", "qt_he_thong"] as const;
 const roleZ = z.enum(ROLE_KEYS);
@@ -48,7 +48,7 @@ export const loadDb = createServerFn({ method: "POST" })
     return { ok: true as const, json: JSON.stringify(scopeDb(db)), role: me.role, readOnly };
   });
 
-const changeZ = z.object({ c: z.enum(DOC_KEYS), id: z.string().min(1).max(120), data: z.record(z.string(), z.unknown()).nullable() });
+const changeZ = z.object({ c: z.enum(DOC_KEYS), id: z.string().min(1).max(120), data: z.record(z.string(), z.unknown()).nullable(), expected: z.record(z.string(), z.unknown()).nullable() });
 
 export const commitChanges = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -65,6 +65,7 @@ export const commitChanges = createServerFn({ method: "POST" })
     const olds = await fetchDocs(changes.map((c) => ({ c: c.c, id: c.id })));
     // Nhật ký chỉ được thêm; việc cắt bớt phía trình duyệt không áp dụng cho máy chủ.
     changes = changes.filter((c) => c.c !== "audit" || (c.data && !olds.has(`audit/${c.id}`)));
+    if (changes.some((c) => !deepEq(c.expected, olds.get(`${c.c}/${c.id}`) ?? null))) return { ok: false as const, error: "Hồ sơ đã được người khác cập nhật. Dữ liệu mới đã được tải lại; hãy thực hiện lại thao tác." };
     const meS = db.staff.find((s) => s.id === me.staffId);
     const res = checkChanges(db, olds, changes);
     if (res.error) return { ok: false as const, error: res.error };
@@ -72,8 +73,16 @@ export const commitChanges = createServerFn({ method: "POST" })
       const ix = buildIx(db);
       for (const rc of res.rankChecks) {
         const s = db.staff.find((x) => x.id === rc.staffId);
-        const why = s ? rankViolations(db, ix, s, rc.final as "xs") : ["Không tìm thấy hồ sơ cán bộ"];
+        const why = s ? rankViolations(db, ix, s, rc.final as RankKey) : ["Không tìm thấy hồ sơ cán bộ"];
         if (why.length) return { ok: false as const, error: `${s?.name ?? rc.staffId}: ${why[0]}` };
+      }
+      const proposed = new Map(changes.filter((c) => c.c === "ranks" && c.data).map((c) => [c.id, c.data as unknown as YearRank]));
+      const nextDb = { ...db, ranks: db.ranks.map((r) => proposed.get(r.staffId) ?? r) };
+      const groups = capStats(nextDb, ix);
+      for (const rc of res.rankChecks.filter((r) => r.final === "xs")) {
+        const s = db.staff.find((x) => x.id === rc.staffId);
+        const group = groups.find((g) => g.orgId === s?.orgId && g.group === s?.taskGroup);
+        if (group && group.over > 0) return { ok: false as const, error: "Quyết định vượt hạn mức xếp loại xuất sắc của đơn vị và nhóm nhiệm vụ tương đồng" };
       }
     }
     for (const c of changes) {
@@ -84,7 +93,10 @@ export const commitChanges = createServerFn({ method: "POST" })
         if (s) c.data = { ...c.data, frozen: computeScore(db.assignments.filter((a) => a.staffId === e.staffId && a.month === e.month), { ...e, frozen: null }, s, db.config) as unknown as Doc };
       }
     }
-    if (changes.length) await writeChanges(changes, context.userId);
+    if (changes.length) {
+      const saved = await atomicChanges(changes, context.userId);
+      if (!saved) return { ok: false as const, error: "Dữ liệu vừa thay đổi bởi tài khoản khác. Hãy thực hiện lại thao tác." };
+    }
     return { ok: true as const };
   });
 
@@ -92,8 +104,10 @@ export const commitChanges = createServerFn({ method: "POST" })
 export const setupStatus = createServerFn({ method: "GET" }).handler(async () => ({ needsSetup: (await accountCount()) === 0 }));
 
 export const setupAdmin = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ email: emailZ, password: passZ }).parse(d))
+  .inputValidator((d) => z.object({ email: emailZ, password: passZ, setupCode: z.string().min(16).max(200) }).parse(d))
   .handler(async ({ data }) => {
+    const expected = process.env["KPI_SETUP_CODE"];
+    if (!expected || expected !== data.setupCode) return { ok: false as const, error: "Mã thiết lập không đúng" };
     if ((await accountCount()) > 0) return { ok: false as const, error: "Hệ thống đã có tài khoản quản trị. Hãy đăng nhập." };
     const db = await dumpDb(["meta"]);
     const staffId = db.personas["qt_he_thong"];
@@ -162,4 +176,25 @@ export const deleteAccount = createServerFn({ method: "POST" })
     if (err) return { ok: false as const, error: err };
     await log(me, context.userId, "Xóa tài khoản", data.userId);
     return { ok: true as const };
+  });
+
+export const downloadEvidence = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d) => z.object({ file: z.string().startsWith("kpi-file:").max(500) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const me = await whoAmI(context.supabase, context.userId);
+    if (typeof me === "string") return { ok: false as const, error: me };
+    const db = await dumpDb();
+    db.ui.role = me.role; db.personas[me.role] = me.staffId;
+    const scoped = scopeDb(db);
+    const path = data.file.slice(9);
+    const linked = scoped.assignments.some((a) => a.evidence.includes(data.file)) || scoped.meetings.some((m) => m.docs.includes(data.file)) || scoped.orgEvals.some((o) => o.evidence.includes(data.file));
+    if (!linked && !path.startsWith(`${context.userId}/`)) return { ok: false as const, error: "Bạn không có quyền xem tệp minh chứng này" };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: signed, error } = await supabaseAdmin.storage.from("kpi-evidence").createSignedUrl(path, 120, { download: true });
+    if (error || !signed) return { ok: false as const, error: "Không tìm thấy tệp minh chứng" };
+    const url = new URL(signed.signedUrl);
+    const origin = new URL(import.meta.env["VITE_SUPABASE_URL"]);
+    url.host = origin.host; url.protocol = origin.protocol;
+    return { ok: true as const, url: url.toString() };
   });

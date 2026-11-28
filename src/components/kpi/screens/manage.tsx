@@ -1,3 +1,4 @@
+import { EvidenceInput } from "../Evidence";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { BadgeCheck, Copy, Download, FileUp, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
@@ -84,7 +85,7 @@ function AssignDialog({ open, onClose, preset }: { open: boolean; onClose: () =>
               <Field label="Người phối hợp" className="sm:col-span-2"><Input value={v.co} onChange={(e) => setV({ ...v, co: e.target.value })} className="h-8" placeholder="Tên cá nhân, bộ phận phối hợp" /></Field>
               <Field label="Tiêu chuẩn chất lượng" className="sm:col-span-3"><Input readOnly className="h-8 bg-muted" value={db.templates.find((x) => x.id === v.tasks[0]?.tplId)?.quality ?? "Theo danh mục nhiệm vụ"} /></Field>
               <Field label="Yêu cầu tiến độ" className="sm:col-span-2"><Input value={v.timing} onChange={(e) => setV({ ...v, timing: e.target.value })} className="h-8" /></Field>
-              <Field label="Tệp đính kèm"><Input type="file" className="h-8 text-xs" onChange={(e) => setV({ ...v, file: e.target.files?.[0]?.name ?? "" })} /></Field>
+              <Field label="Tệp đính kèm"><EvidenceInput value={v.file} className="h-8 text-xs" onChange={(file) => setV({ ...v, file })} /></Field>
               <Field label="Ghi chú" className="sm:col-span-3"><Textarea rows={2} value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} maxLength={500} /></Field>
             </div>
           </div>

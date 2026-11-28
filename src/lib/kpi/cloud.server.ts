@@ -98,3 +98,9 @@ async function patchStaff(staffId: string, patch: Doc): Promise<void> {
   if (!cur.data) return;
   await supabaseAdmin.from("kpi_docs").update({ data: { ...(cur.data.data as Doc), ...patch } as Json, updated_at: new Date().toISOString() }).eq("collection", "staff").eq("id", staffId);
 }
+
+export async function atomicChanges(changes: Change[], userId: string): Promise<boolean> {
+  const { data, error } = await supabaseAdmin.rpc("kpi_commit", { _changes: changes as unknown as Json, _user_id: userId });
+  if (error) throw new Error(error.message);
+  return data === true;
+}
