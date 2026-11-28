@@ -259,7 +259,7 @@ function SelfEval() {
           <Button size="sm" disabled={!editable} onClick={() => save(true)}><Send />Gửi lãnh đạo đánh giá</Button>
         </div>
       </Panel>
-      <Dialog open={preview} onOpenChange={setPreview}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Xem trước phiếu đánh giá</DialogTitle><DialogDescription>Bản xem trước theo dữ liệu đã lưu. Lưu nháp để cập nhật thay đổi mới nhất.</DialogDescription></DialogHeader><iframe title="Xem trước phiếu đánh giá" srcDoc={docHtml(doc())} className="h-[65vh] w-full rounded-md border bg-card" /></DialogContent></Dialog>
+      <Dialog open={preview} onOpenChange={setPreview}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Xem trước phiếu đánh giá</DialogTitle><DialogDescription>Bản xem trước theo dữ liệu đã lưu. Lưu nháp để cập nhật thay đổi mới nhất.</DialogDescription></DialogHeader><iframe title="Xem trước phiếu đánh giá" tabIndex={-1} srcDoc={docHtml(doc())} className="h-[65vh] w-full rounded-md border bg-card" /></DialogContent></Dialog>
     </div>
   );
 }

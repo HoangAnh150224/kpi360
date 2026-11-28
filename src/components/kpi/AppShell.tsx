@@ -75,7 +75,7 @@ function GlobalSearch() {
     return {
       staff: db.staff.filter((s) => match(`${s.name} ${s.code}`, q)).slice(0, 6),
       menu: ALL_ITEMS.filter((i) => allowed(i, db.ui.role) && match(i.label, q)).slice(0, 5),
-      tpl: db.templates.filter((t) => match(`${t.id} ${t.name}`, q)).slice(0, 4),
+      tpl: ALL_ITEMS.some((i) => i.path === "/danh-muc/nhiem-vu" && allowed(i, db.ui.role)) ? db.templates.filter((t) => match(`${t.id} ${t.name}`, q)).slice(0, 4) : [],
     };
   }, [q, db]);
   const none = !res.staff.length && !res.menu.length && !res.tpl.length;

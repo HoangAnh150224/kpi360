@@ -41,10 +41,10 @@ export function assignTasks(items: AssignInput[], draft: boolean): number {
   return n;
 }
 export function releaseDraft(id: string): void {
-  update((d) => { const a = d.assignments.find((x) => x.id === id); if (!a) return; a.status = a.source === "tu_dang_ky" ? "cho_duyet" : "da_giao"; if (a.reg) a.reg = "cho_duyet"; log(a, who(d), a.reg ? "Gửi đăng ký nhiệm vụ" : "Giao nhiệm vụ"); audit(d, a.reg ? "Gửi đăng ký nhiệm vụ" : "Giao nhiệm vụ", a.name); if (a.reg) notify(d, { type: "Nhiệm vụ mới", title: "Có đăng ký nhiệm vụ chờ duyệt", body: `${who(d)} đăng ký “${a.name}”.`, to: a.assignerId, link: "/quan-ly/duyet-dang-ky" }); });
+  update((d) => { const a = d.assignments.find((x) => x.id === id); if (!a) return; a.status = a.source === "tu_dang_ky" ? "cho_duyet" : "da_giao"; if (a.reg) a.reg = "cho_duyet"; log(a, who(d), a.reg ? "Gửi đăng ký nhiệm vụ" : "Giao nhiệm vụ"); audit(d, a.reg ? "Gửi đăng ký nhiệm vụ" : "Giao nhiệm vụ", a.name); if (a.reg) notify(d, { type: "Nhiệm vụ mới", title: "Có đăng ký nhiệm vụ chờ duyệt", body: `${who(d)} đăng ký “${a.name}”.`, to: a.assignerId, link: "/quan-ly/duyet-dang-ky" }); else notify(d, { type: "Nhiệm vụ mới", title: "Bạn được giao nhiệm vụ mới", body: `${who(d)} giao nhiệm vụ “${a.name}” (${a.qty} ${a.unit}), hạn ${a.due.split("-").reverse().join("/")}.`, to: a.staffId, link: "/cong-viec/nhiem-vu" }); });
 }
 export function cancelTask(id: string, reason: string): void {
-  update((d) => { const a = d.assignments.find((x) => x.id === id); if (!a) return; a.status = "huy_bo"; log(a, who(d), `Hủy bỏ: ${reason}`); audit(d, "Hủy nhiệm vụ", a.name); });
+  update((d) => { const a = d.assignments.find((x) => x.id === id); if (!a) return; const wasDraft = a.status === "du_thao"; a.status = "huy_bo"; log(a, who(d), `Hủy bỏ: ${reason}`); audit(d, "Hủy nhiệm vụ", a.name); if (!wasDraft) notify(d, { type: "Nhiệm vụ bị trả lại", title: "Nhiệm vụ đã được hủy bỏ", body: `${who(d)} hủy nhiệm vụ “${a.name}” – không tính vào khối lượng giao của kỳ.`, to: a.staffId, link: "/cong-viec/nhiem-vu" }); });
 }
 
 export interface RegInput { tplId: string | null; name: string; unit: string; weight: number; qty: number; reason: string; start: string; due: string; month: number; file: string }
@@ -175,6 +175,7 @@ export function lockMonth(month: number): void {
     const p = d.periods.find((x) => x.type === "thang" && x.months[0] === month);
     if (p) { p.status = "da_khoa"; p.history.push({ t: nowStamp(), by: who(d), text: "Khóa kết quả kỳ" }); }
     audit(d, "Khóa kết quả kỳ", monthName(month));
+    notify(d, { type: "Kết quả đánh giá đã xác nhận", title: `Kết quả ${monthName(month)} đã được khóa`, body: "Điểm KPI của các hồ sơ đã được lãnh đạo đánh giá đã chốt, không thay đổi khi sửa quy chế sau này.", roles: ["can_bo", "quan_ly", "cap_pho", "dung_dau", "tv_hop", "cap_uy"], link: "/cong-viec/ket-qua" });
   });
 }
 export function remind(staffIds: string[], title: string, body: string, link: string): void {
@@ -276,6 +277,7 @@ export function decideRank(staffIds: string[], final: RankKey | null, reason: st
       r.final = final ?? r.pHr; r.reason = reason; if (note) r.note = note; r.status = "da_qd"; r.decidedAt = DEMO_TODAY;
     }
     audit(d, "Quyết định mức xếp loại", `${staffIds.length} hồ sơ${final ? ` – ${RANK[final].short}` : " – theo mức đề xuất"}`);
+    notify(d, { type: "Có yêu cầu tổng hợp", title: "Hồ sơ xếp loại đã có quyết định, chờ công bố", body: `${who(d)} đã quyết định mức xếp loại của ${staffIds.length} hồ sơ.`, roles: ["tccb", "tham_quyen"], link: "/to-chuc/cong-bo" });
   });
 }
 export function publishRanks(staffIds: string[]): void {

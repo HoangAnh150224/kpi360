@@ -124,7 +124,7 @@ function OrgEvalScreen() {
     const gn = g.map(Number), tn = t.map(Number);
     if (gn.some((v) => Number.isNaN(v) || v < 0 || v > 10) || tn.some((v, i) => Number.isNaN(v) || v < 0 || v > (maxT[i]?.[1] ?? 0))) return void toast.error("Điểm phải trong giới hạn từ 0 đến điểm tối đa của tiêu chí");
     if (send && kids.some((k) => k.status === "tu_dg" || k.status === "cho_xx")) return void toast.error("Phải hoàn tất đánh giá các đơn vị cấu thành / trực thuộc trước khi gửi đánh giá đơn vị");
-    update((d) => { const x = d.orgEvals.find((y) => y.unitId === o.unitId); if (!x) return; x.general = gn; x.task = tn; x.proposed = bandOf(sum(gn) + sum(tn), d.config); if (send) x.status = "cho_xx"; audit(d, send ? "Gửi tự đánh giá tổ chức" : "Lưu tự đánh giá tổ chức", u.name); });
+    update((d) => { const x = d.orgEvals.find((y) => y.unitId === o.unitId); if (!x) return; x.general = gn; x.task = tn; x.proposed = bandOf(sum(gn) + sum(tn), d.config); if (send) { x.status = "cho_xx"; notify(d, { type: "Có yêu cầu tổng hợp", title: "Tổ chức gửi kết quả tự đánh giá", body: `${u.name} đề nghị xem xét, công nhận mức xếp loại năm 2026.`, roles: ["tham_quyen"], link: "/to-chuc/danh-gia-to-chuc" }); } audit(d, send ? "Gửi tự đánh giá tổ chức" : "Lưu tự đánh giá tổ chức", u.name); });
     toast.success(send ? "Đã gửi cấp trên có thẩm quyền xem xét" : "Đã lưu kết quả tự đánh giá");
   };
   const recognize = () => {

@@ -42,3 +42,4 @@ use the editor.
 - Exports go through `src/lib/kpi/export.ts` (xlsx, csv, jsPDF with the embedded Be Vietnam Pro font, A4 print). Tables get them for free via `DataTable`'s `doc` prop.
 - Colors only through tokens in `src/styles.css` (navy, primary teal, info blue, warning, destructive, chart-1..6).
 - Dashboard charts, KPI cards, ranking table and drill-down dialogs all derive from the same filtered `rows`/`tasks` in `Dashboard.tsx` (`mkGroups`, `scoreBins` in `calc.ts`); a new widget must reuse them and open a detail list on click. Why: numbers must reconcile across widgets.
+- Every workflow action in `actions.ts` changes the record status, writes an audit entry and notifies the affected person or role; `src/test/kpi-flow.test.ts` covers the chain assign → result → self-eval → leader → lock → decide → publish. Update it when a step changes. Why: status, KPI, notices and dashboard must move together.
