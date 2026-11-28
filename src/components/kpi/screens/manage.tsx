@@ -28,6 +28,7 @@ function AssignDialog({ open, onClose, preset }: { open: boolean; onClose: () =>
   const blank = () => ({ mode: "person", unit: "all", title: "all", picked: [] as string[], lead: "", co: "", tasks: [{ tplId: preset?.tplId ?? "", qty: String(preset?.qty ?? 1) }], source: "chung", start: m === 12 ? DEMO_TODAY : iso(2026, m, 1), due: iso(2026, m, last), timing: "Hoàn thành đúng hạn được giao", file: "", note: "" });
   const [v, setV] = useState(blank); const [err, setErr] = useState<Record<string, string>>({});
   useEffect(() => { if (open) { setV(blank()); setErr({}); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open, preset?.tplId]);
+  useEffect(() => { setErr({}); }, [v.picked, v.tasks, v.mode, v.unit, v.title, v.due, v.start]);
   const units = [...new Set(people.map((s) => s.unitId))];
   const titles = [...new Set(people.map((s) => s.titleId))];
   const shown = people.filter((s) => (v.unit === "all" || s.unitId === v.unit) && (v.title === "all" || s.titleId === v.title));
@@ -66,11 +67,11 @@ function AssignDialog({ open, onClose, preset }: { open: boolean; onClose: () =>
           <div className="space-y-3">
             <div>
               <div className="mb-1 flex items-center justify-between"><span className="text-xs font-medium">Nhiệm vụ từ danh mục <span className="text-destructive">*</span></span><Button size="sm" variant="outline" className="h-7" onClick={() => setV({ ...v, tasks: [...v.tasks, { tplId: "", qty: "1" }] })}><Plus />Thêm nhiệm vụ</Button></div>
-              <div className="overflow-auto rounded-md border"><table className="w-full text-xs"><thead className="bg-secondary"><tr>{["Nhiệm vụ", "Sản phẩm đầu ra", "Số lượng", "Điểm chuẩn", "Trọng số", "Quy đổi", ""].map((h) => <th key={h} className="px-2 py-1.5 text-left">{h}</th>)}</tr></thead>
+              <div className="overflow-auto rounded-md border"><table className="w-full min-w-[700px] text-xs"><thead className="bg-secondary"><tr className="whitespace-nowrap">{["Nhiệm vụ", "Sản phẩm đầu ra", "Số lượng", "Điểm chuẩn", "Trọng số", "Quy đổi", ""].map((h) => <th key={h} className="px-2 py-1.5 text-left">{h}</th>)}</tr></thead>
                 <tbody>{v.tasks.map((t, i) => { const tp = db.templates.find((x) => x.id === t.tplId); return <tr key={i} className="border-t">
                   <td className="min-w-56 px-2 py-1"><Sel value={t.tplId} onChange={(x) => { const ts = [...v.tasks]; ts[i] = { tplId: x, qty: String(db.templates.find((y) => y.id === x)?.norm ?? 1) }; setV({ ...v, tasks: ts }); }} placeholder="Chọn nhiệm vụ" options={db.templates.filter((x) => x.active).map((x) => ({ v: x.id, l: `${x.id} – ${x.name}` }))} /></td>
                   <td className="px-2 py-1 text-muted-foreground">{tp?.output ?? "—"}</td>
-                  <td className="w-24 px-2 py-1"><Input type="number" min={1} value={t.qty} aria-label="Số lượng giao" onChange={(e) => { const ts = [...v.tasks]; ts[i] = { ...t, qty: e.target.value }; setV({ ...v, tasks: ts }); }} className="h-7 text-xs" /></td>
+                  <td className="px-2 py-1"><Input type="number" min={1} value={t.qty} aria-label="Số lượng giao" onChange={(e) => { const ts = [...v.tasks]; ts[i] = { ...t, qty: e.target.value }; setV({ ...v, tasks: ts }); }} className="h-7 w-20 text-xs" /></td>
                   <td className="px-2 py-1">{tp?.base ?? "—"}</td><td className="px-2 py-1">{tp?.weight ?? "—"}</td><td className="px-2 py-1 font-medium">{tp ? fmt(Number(t.qty) * tp.base * tp.weight) : "—"}</td>
                   <td className="px-2 py-1"><Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Xóa dòng" disabled={v.tasks.length === 1} onClick={() => setV({ ...v, tasks: v.tasks.filter((_, k) => k !== i) })}><Trash2 /></Button></td></tr>; })}</tbody></table></div>
               {err["tasks"] ? <p className="mt-1 text-xs text-destructive">{err["tasks"]}</p> : <p className="mt-1 text-xs text-muted-foreground">Khối lượng quy đổi mỗi người: <b>{fmt(total)}</b> · tổng {targets.length} người: <b>{fmt(total * targets.length)}</b></p>}
@@ -99,7 +100,7 @@ function taskCols(db: ReturnType<typeof useDb>): Col<Assignment>[] {
   return [
     { key: "staff", header: "Người thực hiện", value: (a) => st(a.staffId)?.name ?? "", sticky: true, cell: (a) => <button type="button" className="cursor-pointer whitespace-nowrap font-medium text-info hover:underline" onClick={(e) => { e.stopPropagation(); openStaff(a.staffId); }}>{st(a.staffId)?.name}</button> },
     { key: "unit", header: "Đơn vị", value: (a) => unitName(db, st(a.staffId)?.unitId ?? ""), className: "whitespace-nowrap" },
-    { key: "name", header: "Nhiệm vụ", value: (a) => `${a.tplId} – ${a.name}` }, { key: "src", header: "Nguồn", value: (a) => SOURCE[a.source] ?? "", className: "whitespace-nowrap" },
+    { key: "name", header: "Nhiệm vụ", value: (a) => `${a.tplId} – ${a.name}`, className: "min-w-52" }, { key: "src", header: "Nguồn", value: (a) => SOURCE[a.source] ?? "", className: "whitespace-nowrap" },
     { key: "qty", header: "Giao", value: (a) => a.qty, align: "right", cell: (a) => `${fmt(a.qty)} ${a.unit}`, className: "whitespace-nowrap" },
     { key: "done", header: "Báo cáo hoàn thành", value: (a) => a.done, align: "right" }, { key: "acc", header: "Được công nhận", value: (a) => a.accepted, align: "right" },
     { key: "q", header: "Khối lượng quy đổi", value: (a) => a.qty * a.w, align: "right" }, { key: "due", header: "Hạn", value: (a) => a.due, cell: (a) => <span className={isOverdue(a) ? "font-medium text-destructive" : ""}>{fmtDate(a.due)}</span> },

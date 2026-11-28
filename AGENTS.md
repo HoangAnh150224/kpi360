@@ -28,3 +28,16 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## KPI 360 – project rules
+
+- All UI text, sample data, toasts and guides are Vietnamese; no landing page – `/` is the KPI dashboard. Why: product brief.
+- One client-side data layer: `src/lib/kpi/store.ts` (immer + localStorage key `kpi360:db`, seeded by `seed.ts`; bump `SEED_VERSION` when the `Db` shape changes). Screens read via `useDb()`/`useIx()` and write only through `update()` or functions in `actions.ts`. Why: every chart/table must derive from the same linked records, and the layer must be swappable for an API later.
+- Never hard-code per-chart numbers; aggregate from staff, assignments and evaluations with `calc.ts` (`buildIx`, `periodScore`). Locked months use the `frozen` score on the evaluation so later config changes cannot alter them.
+- Scoring rules live only in `src/lib/kpi/calc.ts` and are covered by `src/test/kpi-calc.test.ts`; update the test when a rule changes.
+- The app renders client-side only behind the hydration gate in `AppShell` (data lives in localStorage); do not read the store in loaders or during SSR.
+- Every menu entry is declared in `src/lib/kpi/menu.ts` and mapped to a component in `src/components/kpi/screens/registry.tsx` (single dynamic route `/$group/$slug`). Add both when adding a screen; never drop a menu from the brief.
+- Role permissions come from `config.perms` via `can(db, action)` and data scope from `scopeStaff/managed/directReports` in `roles.ts`. System admin and HR must not get score-editing or rank-deciding rights.
+- "Today" is the fixed demo date `DEMO_TODAY` in `format.ts`, not the real clock. Why: overdue/due-soon data must stay stable.
+- Exports go through `src/lib/kpi/export.ts` (xlsx, csv, jsPDF with the embedded Be Vietnam Pro font, A4 print). Tables get them for free via `DataTable`'s `doc` prop.
+- Colors only through tokens in `src/styles.css` (navy, primary teal, info blue, warning, destructive, chart-1..6).

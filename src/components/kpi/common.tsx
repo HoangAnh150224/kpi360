@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArrowDownRight, ArrowUpRight, CircleHelp, Inbox, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -111,20 +111,23 @@ export function NoAccess() {
 }
 
 export function Field({ label, required, error, hint, children, className }: { label: string; required?: boolean; error?: string | undefined; hint?: string; children: ReactNode; className?: string }) {
+  const auto = useId();
+  const el = isValidElement(children) ? (children as ReactElement<{ id?: string }>) : null;
+  const id = el?.props.id ?? auto;
   return (
     <div className={cn("space-y-1", className)}>
-      <Label className="text-xs font-medium text-foreground">{label}{required ? <span className="text-destructive"> *</span> : null}</Label>
-      {children}
-      {error ? <p className="text-xs text-destructive">{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+      <Label htmlFor={id} className="text-xs font-medium text-foreground">{label}{required ? <span className="text-destructive"> *</span> : null}</Label>
+      {el ? cloneElement(el, { id }) : children}
+      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }
 
 export interface Opt { v: string; l: string }
-export function Sel({ value, onChange, options, placeholder, className, label, disabled }: { value: string; onChange: (v: string) => void; options: Opt[]; placeholder?: string; className?: string; label?: string; disabled?: boolean }) {
+export function Sel({ value, onChange, options, placeholder, className, label, disabled, id }: { value: string; onChange: (v: string) => void; options: Opt[]; placeholder?: string; className?: string; label?: string; disabled?: boolean; id?: string }) {
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled ?? false}>
-      <SelectTrigger className={cn("h-8 bg-card text-xs", className)} aria-label={label ?? placeholder ?? "Chọn"}>
+      <SelectTrigger {...(id ? { id } : { "aria-label": label ?? placeholder ?? "Chọn" })} className={cn("h-8 bg-card text-xs", className)}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent className="max-h-72">

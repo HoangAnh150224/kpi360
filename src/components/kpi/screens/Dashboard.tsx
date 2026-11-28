@@ -250,8 +250,8 @@ export function Dashboard() {
                 </LineChart></Chart>
               </Panel>
               <Panel title="Phân bố cá nhân theo khoảng điểm" desc="Điểm KPI định kỳ – bấm để lọc bảng">
-                {rows.some((r) => r.band) ? <Chart><PieChart><Tooltip {...TT} /><Legend {...LG} layout="vertical" align="right" verticalAlign="middle" />
-                  <Pie isAnimationActive={false} data={dist} dataKey="value" nameKey="name" innerRadius="52%" outerRadius="82%" paddingAngle={2} cx="38%" onClick={(d: { key?: RankKey }) => d.key && setBoth({ band: f.band === d.key ? "all" : d.key })} className="cursor-pointer">
+                {rows.some((r) => r.band) ? <Chart><PieChart><Tooltip {...TT} /><Legend {...LG} />
+                  <Pie isAnimationActive={false} data={dist} dataKey="value" nameKey="name" innerRadius="52%" outerRadius="82%" paddingAngle={2} onClick={(d: { key?: RankKey }) => d.key && setBoth({ band: f.band === d.key ? "all" : d.key })} className="cursor-pointer">
                     {dist.map((d) => <Cell key={d.key} fill={RANK[d.key].color} stroke="var(--card)" opacity={f.band === "all" || f.band === d.key ? 1 : 0.35} />)}
                   </Pie></PieChart></Chart> : <Empty title="Chưa có điểm trong kỳ" />}
               </Panel>
