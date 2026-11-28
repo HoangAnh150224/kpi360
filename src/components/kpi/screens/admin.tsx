@@ -14,6 +14,7 @@ import type { Action, Audit, FKey, Regulation, RoleKey, Staff } from "@/lib/kpi/
 import { DataTable } from "../DataTable";
 import { DemoNote, Field, Info, Panel, Pill, RankPill, ScoreText, Sel } from "../common";
 import { FormDialog, WorkflowScreen } from "./catalogs";
+import { FormulaScreen } from "./scoring";
 
 function Accounts() {
   const db = useDb(); const ok = can(db, "config") || can(db, "catalog");
@@ -69,10 +70,7 @@ const FK: { key: FKey; name: string; law: string; fixed: boolean }[] = [
 const LB = ["A – Số lượng", "B – Chất lượng", "C – Tiến độ", "D – Kết quả hoạt động đơn vị", "E – Tổ chức triển khai", "F – Tập hợp, đoàn kết"];
 function Weights({ sim }: { sim: boolean }) {
   const db = useDb(); const ok = can(db, "config"); const cfg = db.config;
-  const [k, setK] = useState<FKey>("vc"); const [g, setG] = useState("27"); const [v, setV] = useState(["95", "90", "85", "100", "100", "50"]);
   const setW = (key: FKey, i: number, n: number) => update((d) => { d.config.weights[key][i] = n; });
-  const nums = v.map((x) => Math.max(0, Math.min(100, Number(x) || 0)) / 100);
-  const task = taskScore(nums, k, cfg); const total = Math.min(30, Math.max(0, Number(g) || 0)) + task;
   return <div className="space-y-4">
     <DemoNote>Công thức của công chức cố định theo Điều 16 Nghị định 335. Trọng số của viên chức là <b>đề xuất minh họa</b>, được phép thay đổi theo quy chế do người đứng đầu đơn vị sự nghiệp ban hành. Thay đổi chỉ ảnh hưởng tới các kỳ chưa khóa. Các trường hợp vượt định mức, không có nhiệm vụ trong kỳ, quy tắc làm tròn là cấu hình cần phê duyệt, không phải quy định pháp luật.</DemoNote>
     <div className="grid gap-4 xl:grid-cols-2">{FK.map((f) => { const w = cfg.weights[f.key]; const s = w.reduce((a, b) => a + b, 0); return (
@@ -85,20 +83,13 @@ function Weights({ sim }: { sim: boolean }) {
       <Panel title="Quy tắc xử lý nghiệp vụ tính điểm">
         <div className="grid gap-3 md:grid-cols-2">
           {([["cc", "Công chức: trừ điểm mỗi lần đánh giá chưa đạt / chậm tiến độ (Điều 14 NĐ 335)"], ["vc", "Viên chức: áp dụng cơ chế trừ điểm tương tự (chỉ khi quy chế đơn vị quy định)"]] as const).map(([kk, l]) => <label key={kk} className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"><span>{l}</span><Switch checked={cfg.penalty[kk]} disabled={!ok || kk === "cc"} onCheckedChange={(c) => update((d) => { d.config.penalty[kk] = c; audit(d, "Cấu hình cơ chế trừ điểm", `${kk === "cc" ? "Công chức" : "Viên chức"}: ${c ? "bật" : "tắt"}`); })} aria-label={l} /></label>)}
-          <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"><span>Giới hạn khối lượng công nhận không vượt khối lượng giao (cấu hình cần phê duyệt)</span><Switch checked={cfg.capRatio} disabled={!ok} onCheckedChange={(c) => update((d) => { d.config.capRatio = c; audit(d, "Cấu hình giới hạn tỷ lệ", c ? "bật" : "tắt"); })} aria-label="Giới hạn khối lượng" /></label>
+          <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"><span>Viên chức: nhiệm vụ đột xuất, phát sinh tính ngoài tổng giao ban đầu và cộng thêm điểm (công chức luôn áp dụng theo Điều 18 NĐ 335)</span><Switch checked={cfg.extraOutside?.vc !== false} disabled={!ok} onCheckedChange={(c) => update((d) => { d.config.extraOutside = { cc: true, vc: c }; audit(d, "Cấu hình nhiệm vụ đột xuất của viên chức", c ? "tính ngoài tổng giao" : "tính vào tổng giao"); })} aria-label="Nhiệm vụ đột xuất của viên chức" /></label>
+          <label className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"><span>Giới hạn khối lượng công nhận không vượt khối lượng giao và tỷ lệ không vượt 100% (cấu hình cần phê duyệt)</span><Switch checked={cfg.capRatio} disabled={!ok} onCheckedChange={(c) => update((d) => { d.config.capRatio = c; audit(d, "Cấu hình giới hạn tỷ lệ", c ? "bật" : "tắt"); })} aria-label="Giới hạn khối lượng" /></label>
           <dl className="grid grid-cols-3 gap-2 rounded-md border p-3"><Info label="Mức trừ mỗi lần">{cfg.penaltyRate}%</Info><Info label="Làm tròn">{cfg.rounding} chữ số</Info><Info label="Tổng điểm tối đa">100</Info></dl>
         </div>
-        <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground"><li>Ghi nhận riêng nhiệm vụ giao ban đầu, nhiệm vụ đột xuất/phát sinh và nhiệm vụ tự đăng ký.</li><li>Nhiệm vụ chuyển giao do không có khả năng hoàn thành vẫn tính trong tổng giao ban đầu của người chuyển.</li><li>Nguyên nhân khách quan được cấp có thẩm quyền xác nhận thì không trừ điểm sản phẩm đó.</li><li>Không tính trùng sản phẩm đầu ra giữa nhiều người hoặc nhiều kỳ.</li></ul>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted-foreground"><li>Nhiệm vụ đột xuất, phát sinh của công chức tính ngoài tổng giao ban đầu và được cộng thêm vào kết quả; nhiệm vụ tự đăng ký đã duyệt tính như nhiệm vụ giao ban đầu.</li><li>Nhiệm vụ chuyển giao do không có khả năng hoàn thành vẫn tính trong tổng giao ban đầu của người chuyển.</li><li>Nguyên nhân khách quan được cấp có thẩm quyền xác nhận thì không trừ điểm sản phẩm đó.</li><li>Không tính trùng sản phẩm đầu ra giữa nhiều người hoặc nhiều kỳ.</li></ul>
       </Panel>
-      <Panel title="Mô phỏng tính điểm" desc="Nhập dữ liệu mẫu để xem kết quả trước khi ban hành phiên bản quy chế">
-        <div className="grid gap-3 md:grid-cols-4">
-          <Field label="Đối tượng" className="md:col-span-2"><Sel value={k} onChange={(x) => setK(x as FKey)} options={FK.map((f) => ({ v: f.key, l: f.name }))} className="h-9" /></Field>
-          <Field label="Điểm tiêu chí chung (0–30)"><Input type="number" min={0} max={30} step={0.25} value={g} onChange={(e) => setG(e.target.value)} className="h-9" /></Field><div />
-          {LB.map((l, i) => (k === "cc" || k === "vc") && i > 2 ? null : <Field key={l} label={`${l} (%)`}>{i > 2 ? <Sel value={v[i] ?? "100"} onChange={(x) => { const n = [...v]; n[i] = x; setV(n); }} options={[{ v: "100", l: "100%" }, { v: "50", l: "50%" }]} className="h-9" /> : <Input type="number" min={0} max={100} value={v[i]} onChange={(e) => { const n = [...v]; n[i] = e.target.value; setV(n); }} className="h-9" />}</Field>)}
-        </div>
-        <dl className="mt-4 grid grid-cols-2 gap-3 rounded-md bg-muted p-3 md:grid-cols-4"><Info label="Điểm tiêu chí chung">{fmt(Math.min(30, Math.max(0, Number(g) || 0)), 2)} / 30</Info><Info label="Điểm kết quả nhiệm vụ">{fmt(task, 2)} / 70</Info><Info label="Tổng điểm KPI"><ScoreText v={total} d={2} className="text-lg" /></Info><Info label="Mức tương ứng theo điểm"><RankPill k={bandOf(total, cfg)} /></Info></dl>
-        <p className="mt-2 text-xs text-muted-foreground">Cách tính: 70 × ({cfg.weights[k].map((w, i) => (w > 0 ? `${fmt(w, 2)}% × ${fmt((nums[i] ?? 0) * 100, 0)}%` : null)).filter(Boolean).join(" + ")}) = {fmt(task, 2)}. Ví dụ đối chiếu: {RANK[bandOf(total, cfg)].name} chỉ là mức tham chiếu theo điểm.</p>
-      </Panel></> : <Panel title="Hệ số quy đổi theo mức độ phức tạp" desc="Chỉnh sửa tại Danh mục › Mức độ phức tạp và Danh mục nhiệm vụ"><div className="flex flex-wrap gap-2">{cfg.complexity.map((c) => <div key={c.level} className="rounded-md border px-3 py-2 text-center"><p className="text-xs text-muted-foreground">{c.name}</p><p className="text-xl font-semibold">{c.weight}</p></div>)}</div></Panel>}
+      <p className="text-xs text-muted-foreground">Xem cách tính chi tiết từng bước ở thẻ “Mô phỏng tính điểm”; các tình huống đối chiếu nghị định ở thẻ “Bộ dữ liệu kiểm thử”.</p></> : <Panel title="Hệ số quy đổi theo mức độ phức tạp" desc="Chỉnh sửa tại Danh mục › Mức độ phức tạp và Danh mục nhiệm vụ"><div className="flex flex-wrap gap-2">{cfg.complexity.map((c) => <div key={c.level} className="rounded-md border px-3 py-2 text-center"><p className="text-xs text-muted-foreground">{c.name}</p><p className="text-xl font-semibold">{c.weight}</p></div>)}</div></Panel>}
   </div>;
 }
 
@@ -124,6 +115,6 @@ function Integrations() {
 }
 
 export const ADMIN: Record<string, ComponentType> = {
-  "/quan-tri/tai-khoan": Accounts, "/quan-tri/phan-quyen": Perms, "/quan-tri/quy-che": Regs, "/quan-tri/cong-thuc": () => <Weights sim />, "/quan-tri/trong-so": () => <Weights sim={false} />,
+  "/quan-tri/tai-khoan": Accounts, "/quan-tri/phan-quyen": Perms, "/quan-tri/quy-che": Regs, "/quan-tri/cong-thuc": () => <FormulaScreen weights={<Weights sim />} />, "/quan-tri/trong-so": () => <Weights sim={false} />,
   "/quan-tri/quy-trinh": () => <WorkflowScreen editable />, "/quan-tri/thong-bao": NotifyCfg, "/quan-tri/nhat-ky": AuditLog, "/quan-tri/tich-hop": Integrations,
 };

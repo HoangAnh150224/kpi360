@@ -34,6 +34,13 @@ export function descendants(db: Db, unitId: string): Set<string> {
   }
   return out;
 }
+/**
+ * Thẩm quyền theo dõi, đánh giá (Điều 10 NĐ 335, Điều 13 NĐ 233): chỉ người quản lý trực tiếp
+ * – người đứng đầu đơn vị trực tiếp sử dụng hoặc cấp trên của người đứng đầu – và không tự đánh giá.
+ */
+export function canEvaluate(_db: Db, evaluatorId: string | undefined, s: Staff): boolean {
+  return !!evaluatorId && evaluatorId !== s.id && s.managerId === evaluatorId;
+}
 /** Phạm vi dữ liệu theo vai trò đang chọn. */
 export function scopeStaff(db: Db): Staff[] {
   const role = ROLES.find((r) => r.key === db.ui.role);

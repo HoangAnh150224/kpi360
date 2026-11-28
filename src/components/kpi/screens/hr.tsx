@@ -14,7 +14,7 @@ import { audit, notify, update, useDb, useIx, useMe } from "@/lib/kpi/store";
 import { askConfirm, openStaff } from "@/lib/kpi/ui";
 import { E_STATUS, O_STATUS, RANK, RANK_KEYS, R_STATUS, can, decreeName, scopeStaff, unitName } from "@/lib/kpi/roles";
 import { DEMO_TODAY, avg, fmt, fmtDate, sum, uid } from "@/lib/kpi/format";
-import { bandOf, excellentCap, periodScore } from "@/lib/kpi/calc";
+import { bandOf, capRate, orgExcellentCap, orgScore, periodScore } from "@/lib/kpi/calc";
 import { ALL_MONTHS, EVAL_ORDER, autoPropose, capStats, conditions, decideRank, lockMonth, monthLocked, monthName, publishRanks, remind, submitRanks, synthesize, workMonth, yearAvg } from "@/lib/kpi/actions";
 import { titleName } from "@/lib/kpi/docs";
 import { pdfDoc, printDoc, type DocSpec } from "@/lib/kpi/export";
@@ -114,7 +114,7 @@ function OrgEvalScreen() {
   const mine = ["tccb", "tham_quyen", "giam_sat"].includes(db.ui.role) ? db.orgEvals : db.orgEvals.filter((o) => db.units.find((u) => u.id === o.unitId)?.orgId === meS.orgId);
   const o = db.orgEvals.find((x) => x.unitId === cur); const u = db.units.find((x) => x.id === cur);
   useEffect(() => { if (o) { setG(o.general.map(String)); setT(o.task.map(String)); setFin(o.final ?? o.proposed ?? "tot"); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [cur]);
-  const tot = (x: OrgEval) => sum(x.general) + sum(x.task);
+  const tot = (x: OrgEval) => orgScore(x.general, x.task).total;
   const kids = u ? db.orgEvals.filter((x) => db.units.find((y) => y.id === x.unitId)?.parentId === u.id) : [];
   const sibs = u ? db.orgEvals.filter((x) => { const y = db.units.find((z) => z.id === x.unitId); return y?.parentId === u.parentId && y?.type === u.type; }) : [];
   const editable = !!o && o.status === "tu_dg" && can(db, "org_eval");
@@ -131,7 +131,7 @@ function OrgEvalScreen() {
     if (!o || !u) return;
     const good = sibs.filter((x) => { const r = x.unitId === o.unitId ? (fin as RankKey) : x.final ?? x.proposed; return r === "xs" || r === "tot"; }).length;
     const nx = sibs.filter((x) => (x.unitId === o.unitId ? fin : x.final) === "xs").length;
-    const cap = u.decree === "233" && sibs.length < 5 ? 1 : excellentCap(good, o.special ? db.config.rateSpecial : db.config.rateNormal);
+    const cap = orgExcellentCap(good, sibs.length, u.decree, capRate(db.config, "335", o.special, null));
     if (fin === "xs" && nx > Math.max(cap, 0)) return void toast.error(`Vượt hạn mức xếp loại xuất sắc của tổ chức cùng cấp (tối đa ${cap}${u.decree === "233" && sibs.length < 5 ? " – dưới 05 đơn vị trực thuộc" : ""})`);
     update((d) => { const x = d.orgEvals.find((y) => y.unitId === o.unitId); if (!x) return; x.final = fin as RankKey; x.status = "da_cn"; audit(d, "Công nhận xếp loại tổ chức", `${u.name} – ${RANK[fin as RankKey].short}`); });
     toast.success("Đã công nhận kết quả xếp loại tổ chức");
@@ -326,7 +326,9 @@ function Approval() {
     if (!cur) return;
     if (v.final !== cur.r.pHr && v.reason.trim().length < 5) return setErr("Mức quyết định khác mức đề xuất – bắt buộc nhập lý do");
     if (cur.cond.forced === "kht" && v.final !== "kht") return setErr("Trường hợp bị kỷ luật thuộc diện xếp loại không hoàn thành nhiệm vụ theo quy định");
-    decideRank([cur.s.id], v.final as RankKey, v.final !== cur.r.pHr ? v.reason.trim() : "", v.note.trim()); toast.success("Đã quyết định mức xếp loại"); setCur(null);
+    const res = decideRank([cur.s.id], v.final as RankKey, v.final !== cur.r.pHr ? v.reason.trim() : "", v.note.trim());
+    if (!res.done) return setErr(res.skipped[0]?.reasons.join("; ") ?? "Không có thẩm quyền quyết định mức xếp loại");
+    toast.success("Đã quyết định mức xếp loại"); setCur(null);
   };
   const decisionDoc = (): DocSpec => ({ org: "Sở Y tế", parent: "UBND tỉnh", title: "Danh sách kết quả xếp loại chất lượng năm 2026", subtitle: "(Kèm theo quyết định của cấp có thẩm quyền – bản mô phỏng)", sections: [{ table: { head: ["TT", "Họ và tên", "Chức danh", "Đơn vị", "Điểm năm", "Mức xếp loại", "Ghi chú"], body: all.filter((x) => x.r.final && (org === "all" || x.s.orgId === org)).map((x, i) => [i + 1, x.s.name, titleName(db, x.s), unitName(db, x.s.unitId), x.y, RANK[x.r.final!].name, x.r.reason]) } }], signs: ["Cơ quan tham mưu tổ chức cán bộ", "Cấp có thẩm quyền"] });
   return (
@@ -338,7 +340,7 @@ function Approval() {
         <Button size="sm" variant="outline" onClick={() => toast.promise(pdfDoc(decisionDoc(), "danh-sach-xep-loai-2026"), { loading: "Đang tạo quyết định...", success: "Đã tạo danh sách kèm quyết định (PDF)", error: "Lỗi tạo tệp" })}><FileText />Tạo quyết định</Button></>}>
         <DataTable rows={rows} rowKey={(x) => x.s.id} selectable doc={{ org: "Sở Y tế", title: "Hồ sơ trình quyết định xếp loại chất lượng", subtitle: "Năm 2026" }} empty="Không có hồ sơ ở trạng thái này"
           cols={[...rankCols(db), { key: "a", header: "Thao tác", value: () => "", noSort: true, noExport: true, cell: (x) => (x.r.status === "cho_qd" || x.r.status === "da_qd" ? <Button size="sm" className="h-6" disabled={!ok} onClick={() => { setCur(x); setV({ final: x.r.final ?? x.r.pHr ?? "tot", note: x.r.note, reason: x.r.reason }); setErr(""); }}>Quyết định</Button> : null) }]}
-          bulk={(sel, clear) => <Button size="sm" className="h-6" disabled={!ok} onClick={() => { const good = sel.filter((x) => x.r.status === "cho_qd" && x.cond.ok && x.r.pHr && !(x.r.pHr === "xs" && isOver(x))); if (!good.length) return void toast.error("Không có hồ sơ đủ điều kiện phê duyệt theo lô"); askConfirm({ title: `Phê duyệt theo lô ${good.length}/${sel.length} hồ sơ đủ điều kiện?`, desc: "Mức xếp loại lấy theo mức cơ quan tổng hợp đề xuất. Hồ sơ không đủ điều kiện hoặc thuộc nhóm vượt hạn mức xuất sắc phải quyết định từng trường hợp.", onOk: () => { decideRank(good.map((x) => x.s.id), null, "", ""); toast.success(`Đã phê duyệt ${good.length} hồ sơ`); clear(); } }); }}>Phê duyệt theo lô</Button>} />
+          bulk={(sel, clear) => <Button size="sm" className="h-6" disabled={!ok} onClick={() => { const good = sel.filter((x) => x.r.status === "cho_qd" && x.cond.ok && x.r.pHr && !(x.r.pHr === "xs" && isOver(x))); if (!good.length) return void toast.error("Không có hồ sơ đủ điều kiện phê duyệt theo lô"); askConfirm({ title: `Phê duyệt theo lô ${good.length}/${sel.length} hồ sơ đủ điều kiện?`, desc: "Mức xếp loại lấy theo mức cơ quan tổng hợp đề xuất. Hồ sơ không đủ điều kiện hoặc thuộc nhóm vượt hạn mức xuất sắc phải quyết định từng trường hợp.", onOk: () => { const res = decideRank(good.map((x) => x.s.id), null, "", ""); if (res.done) toast.success(`Đã phê duyệt ${res.done} hồ sơ`); if (res.skipped.length) toast.error(`${res.skipped.length} hồ sơ không được phê duyệt: ${res.skipped[0]?.name} – ${res.skipped[0]?.reasons[0]}`); clear(); } }); }}>Phê duyệt theo lô</Button>} />
       </Panel>
       <Dialog open={cur != null} onOpenChange={(o) => !o && setCur(null)}><DialogContent className="max-w-2xl">
         <DialogHeader><DialogTitle>Quyết định mức xếp loại</DialogTitle><DialogDescription>{cur?.s.name} · {cur ? titleName(db, cur.s) : ""} · {cur ? unitName(db, cur.s.unitId) : ""}</DialogDescription></DialogHeader>

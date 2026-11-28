@@ -5,7 +5,8 @@ import type { Assignment } from "@/lib/kpi/types";
 
 const db = seedDb();
 const cfg = db.config;
-const task = (p: Partial<Assignment>): Assignment => ({ id: "x", staffId: "s", tplId: "C01", name: "", unit: "", month: 1, source: "chung", w: 1, qty: 10, done: 10, accepted: 10, quality: 10, onTime: 10, fails: 0, lates: 0, objective: false, status: "hoan_thanh", reg: null, assignedAt: "", start: "", due: "2026-01-20", doneAt: "2026-01-19", assignerId: "", note: "", result: "", evidence: [], log: [], ...p });
+let seq = 0;
+const task = (p: Partial<Assignment>): Assignment => ({ id: `x${++seq}`, staffId: "s", tplId: "C01", name: "", unit: "", month: 1, source: "chung", w: 1, qty: 10, done: 10, accepted: 10, quality: 10, onTime: 10, fails: 0, lates: 0, objective: false, status: "hoan_thanh", reg: null, assignedAt: "", start: "", due: "2026-01-20", doneAt: "2026-01-19", assignerId: "", note: "", result: "", evidence: [], log: [], ...p });
 
 describe("Bộ máy tính điểm KPI", () => {
   it("công chức không quản lý: (A + B + C) / 3 × 70", () => {

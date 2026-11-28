@@ -3,10 +3,10 @@ import type {
   Period, Petition, Plan, RankKey, RoleKey, Source, Staff, TaskTemplate, Title, Unit, UnitType, Decree, Workflow,
   WorkflowStep, YearRank,
 } from "./types";
-import { bandOf, computeScore, excellentCap } from "./calc";
+import { bandOf, computeScore, excellentCap, worse } from "./calc";
 import { iso, norm, round2 } from "./format";
 
-export const SEED_VERSION = 4;
+export const SEED_VERSION = 5;
 
 function rng(seed: number) {
   let a = seed;
@@ -359,7 +359,7 @@ export function seedDb(): Db {
   const config: Config = {
     criteria: { "335": crit("335", CRIT_335), "233": crit("233", CRIT_233) },
     weights: { cc: [100 / 3, 100 / 3, 100 / 3, 0, 0, 0], cc_ql: [100 / 6, 100 / 6, 100 / 6, 100 / 6, 100 / 6, 100 / 6], vc: [30, 50, 20, 0, 0, 0], vc_ql: [15, 25, 10, 25, 15, 10] },
-    penalty: { cc: true, vc: false }, penaltyRate: 25, capRatio: true, rounding: 2, complexity: CPLX,
+    penalty: { cc: true, vc: false }, penaltyRate: 25, capRatio: true, extraOutside: { cc: true, vc: true }, rounding: 2, complexity: CPLX,
     bands: [
       { key: "xs", min: 90, name: "Hoàn thành xuất sắc nhiệm vụ" }, { key: "tot", min: 70, name: "Hoàn thành tốt nhiệm vụ" },
       { key: "ht", min: 50, name: "Hoàn thành nhiệm vụ" }, { key: "kht", min: 0, name: "Không hoàn thành nhiệm vụ" },
@@ -573,6 +573,16 @@ export function seedDb(): Db {
       evidence: ["bao-cao-tong-ket-2026.pdf", "bang-chi-tieu-ke-hoach.xlsx"],
     };
   });
+  // Người đứng đầu không được xếp loại cao hơn mức xếp loại của tổ chức, đơn vị mình.
+  for (const rk of ranks) {
+    const s = staff.find((x) => x.id === rk.staffId);
+    const oe = s?.isHead ? orgEvals.find((o) => o.unitId === s.unitId) : undefined;
+    const lim = oe?.final ?? oe?.proposed;
+    if (!lim) continue;
+    if (rk.pHr) rk.pHr = worse(rk.pHr, lim);
+    if (rk.pGroup) rk.pGroup = worse(rk.pGroup, lim);
+    if (rk.final) rk.final = worse(rk.final, lim);
+  }
 
   // ---- Họp, kiến nghị, kế hoạch
   const noiStaff = staff.filter((s) => s.unitId === "bv-noi");

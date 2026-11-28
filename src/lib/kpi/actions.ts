@@ -1,9 +1,9 @@
 import { toast } from "sonner";
-import type { Assignment, Db, EvalStatus, Period, RankKey, Source, Staff } from "./types";
+import type { Action, Assignment, Db, EvalStatus, Period, RankKey, Source, Staff } from "./types";
 import { audit, getDb, notify, update, who } from "./store";
-import { bandOf, buildIx, computeScore, excellentCap, periodScore, type Ix } from "./calc";
+import { bandOf, better, buildIx, capRate, computeScore, excellentCap, periodScore, worse, type Ix } from "./calc";
 import { DEMO_TODAY, nowStamp, uid } from "./format";
-import { RANK } from "./roles";
+import { RANK, canEvaluate } from "./roles";
 
 export const ALL_MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 export function periodOf(db: Db): Period { return db.periods.find((p) => p.id === db.ui.periodId) ?? (db.periods[11] as Period); }
@@ -17,6 +17,14 @@ export function monthPeriod(db: Db, m: number): Period { return db.periods.find(
 export function monthLocked(db: Db, m: number): boolean { return monthPeriod(db, m).status === "da_khoa"; }
 export const monthName = (m: number) => `Tháng ${String(m).padStart(2, "0")}/2026`;
 
+/** Chặn thao tác sai thẩm quyền ngay tại lớp nghiệp vụ, không chỉ ở giao diện. */
+function denied(a: Action, what: string, staffId?: string): boolean {
+  const d = getDb();
+  const meId = d.personas[d.ui.role];
+  if (!d.config.perms[d.ui.role].includes(a)) { toast.error(`Vai trò hiện tại không có thẩm quyền ${what}`); return true; }
+  if (staffId && staffId === meId) { toast.error(`Không được tự ${what} cho chính mình`); return true; }
+  return false;
+}
 function log(a: { log: { t: string; by: string; text: string }[] }, by: string, text: string) { a.log.push({ t: nowStamp(), by, text }); }
 
 export interface AssignInput { staffId: string; tplId: string; qty: number; source: Source; start: string; due: string; note: string; month: number }
@@ -102,6 +110,7 @@ export function updateResult(id: string, r: ResultInput, submit: boolean): void 
 }
 export interface ConfirmInput { decision: "dat" | "mot_phan" | "bo_sung" | "chua_dat"; accepted: number; quality: number; onTime: number; objective: boolean; note: string }
 export function confirmResult(id: string, c: ConfirmInput): void {
+  if (denied("confirm", "xác nhận kết quả nhiệm vụ", getDb().assignments.find((x) => x.id === id)?.staffId)) return;
   update((d) => {
     const a = d.assignments.find((x) => x.id === id); if (!a) return;
     const by = who(d);
@@ -133,6 +142,9 @@ export function saveSelf(staffId: string, month: number, v: SelfInput, submit: b
   });
 }
 export function leaderEval(evalId: string, v: { mgr: number[]; mgmt: { d: number; e: number; f: number }; note: string; reason: string }, decision: "xong" | "tra_lai"): void {
+  const db0 = getDb(); const e0 = db0.evals.find((x) => x.id === evalId); const s0 = db0.staff.find((x) => x.id === e0?.staffId);
+  if (denied("evaluate", "đánh giá", s0?.id)) return;
+  if (s0 && !canEvaluate(db0, db0.personas[db0.ui.role], s0)) return void toast.error("Chỉ người quản lý trực tiếp có thẩm quyền theo dõi, đánh giá hồ sơ này");
   update((d) => {
     const e = d.evals.find((x) => x.id === evalId); if (!e) return;
     const by = who(d);
@@ -162,6 +174,7 @@ export function synthesize(month: number): number {
   return n;
 }
 export function lockMonth(month: number): void {
+  if (denied("synthesize", "tổng hợp, khóa kết quả kỳ")) return;
   update((d) => {
     const cfg = d.config;
     for (const e of d.evals) {
@@ -185,13 +198,16 @@ export function remind(staffIds: string[], title: string, body: string, link: st
 
 // ---------- Xếp loại cuối năm
 export function yearAvg(ix: Ix, staffId: string): number | null { return periodScore(ix, staffId, ALL_MONTHS).total; }
+/** Nghỉ ốm, thai sản: xếp loại theo thời gian làm việc thực tế (khoản 2 Điều 11 NĐ 335, khoản 2 Điều 14 NĐ 233). */
+export const onLeave = (s: Staff): boolean => /thai sản|ốm/i.test(s.status);
 export interface Cond { ok: boolean; notes: string[]; forced: RankKey | "none" | null }
 export function conditions(db: Db, s: Staff, ix: Ix): Cond {
   const notes: string[] = [];
   let forced: Cond["forced"] = null;
-  if (s.monthsWorked < 6) { notes.push("Thời gian công tác trong năm chưa đủ 06 tháng – không xếp loại"); forced = "none"; }
+  const leave = onLeave(s);
+  if (s.monthsWorked < 6 && !leave) { notes.push("Thời gian công tác trong năm chưa đủ 06 tháng – không xếp loại"); forced = "none"; }
   if (s.discipline) { notes.push(`Bị xử lý kỷ luật trong năm: ${s.discipline}`); forced = "kht"; }
-  if (/thai sản|ốm/i.test(s.status)) notes.push(`${s.status} – xếp loại theo thời gian làm việc thực tế`);
+  if (leave) notes.push(`${s.status} – xếp loại theo thời gian làm việc thực tế`);
   if (s.isHead) {
     const oe = db.orgEvals.find((o) => o.unitId === s.unitId);
     const r = oe?.final ?? oe?.proposed;
@@ -201,22 +217,39 @@ export function conditions(db: Db, s: Staff, ix: Ix): Cond {
   if (p.missing > 0) notes.push(`Còn ${p.missing} kỳ chưa có kết quả đánh giá`);
   return { ok: forced == null, notes, forced };
 }
-const ORDER: RankKey[] = ["xs", "tot", "ht", "kht"];
-export const worse = (a: RankKey, b: RankKey): RankKey => (ORDER.indexOf(a) > ORDER.indexOf(b) ? a : b);
+export { worse };
+/** Tỷ lệ xuất sắc áp dụng cho một cơ quan, đơn vị. */
+export function orgRate(db: Db, orgId: string): { rate: number; special: boolean } {
+  const oe = db.orgEvals.find((o) => o.unitId === orgId);
+  const decree = db.units.find((u) => u.id === orgId)?.decree ?? "335";
+  const rate = capRate(db.config, decree, oe?.special ?? false, oe?.final ?? null);
+  return { rate, special: rate > Math.min(db.config.rateNormal, 20) };
+}
+/** Lý do một mức xếp loại không được phép quyết định cho cán bộ (rỗng: hợp lệ). */
+export function rankViolations(db: Db, ix: Ix, s: Staff, final: RankKey): string[] {
+  const c = conditions(db, s, ix); const v = yearAvg(ix, s.id);
+  if (c.forced === "none") return ["Thời gian công tác trong năm chưa đủ 06 tháng – không xếp loại chất lượng"];
+  if (v == null) return ["Chưa có điểm theo dõi, đánh giá để xếp loại"];
+  const out: string[] = [];
+  if (c.forced === "kht" && final !== "kht") out.push("Bị xử lý kỷ luật trong năm đánh giá – chỉ được xếp loại không hoàn thành nhiệm vụ");
+  if (better(final, bandOf(v))) out.push(`Mức ${RANK[final].short} cao hơn mức tương ứng với điểm năm (${v} điểm – ${RANK[bandOf(v)].short})`);
+  if (s.isHead) { const oe = db.orgEvals.find((o) => o.unitId === s.unitId); const lim = oe?.final ?? oe?.proposed; if (lim && better(final, lim)) out.push(`Người đứng đầu không được xếp loại cao hơn mức của tổ chức (${RANK[lim].short})`); }
+  return out;
+}
 export function effRank(db: Db, ix: Ix, s: Staff): RankKey | null {
   const r = db.ranks.find((x) => x.staffId === s.id);
   if (r?.final) return r.final;
   if (r?.pHr) return r.pHr;
   const v = yearAvg(ix, s.id);
-  return v == null || s.monthsWorked < 6 ? null : bandOf(v, db.config);
+  return v == null || (s.monthsWorked < 6 && !onLeave(s)) ? null : bandOf(v, db.config);
 }
 export interface CapRow { orgId: string; group: string; n: number; nGood: number; nXs: number; rate: number; cap: number; over: number; special: boolean }
 export function capStats(db: Db, ix: Ix): CapRow[] {
   const map = new Map<string, CapRow>();
   for (const s of db.staff) {
     const k = `${s.orgId}|${s.taskGroup}`;
-    const special = db.orgEvals.find((o) => o.unitId === s.orgId)?.special ?? false;
-    const row = map.get(k) ?? { orgId: s.orgId, group: s.taskGroup, n: 0, nGood: 0, nXs: 0, rate: special ? db.config.rateSpecial : db.config.rateNormal, cap: 0, over: 0, special };
+    const { rate, special } = orgRate(db, s.orgId);
+    const row = map.get(k) ?? { orgId: s.orgId, group: s.taskGroup, n: 0, nGood: 0, nXs: 0, rate, cap: 0, over: 0, special };
     const r = effRank(db, ix, s);
     row.n++; if (r === "xs" || r === "tot") row.nGood++; if (r === "xs") row.nXs++;
     map.set(k, row);
@@ -228,8 +261,7 @@ export function autoPropose(orgId: string): number {
   const db = getDb(); const ix = buildIx(db);
   const out = new Map<string, RankKey | null>();
   const list = db.staff.filter((s) => s.orgId === orgId);
-  const special = db.orgEvals.find((o) => o.unitId === orgId)?.special ?? false;
-  const rate = special ? db.config.rateSpecial : db.config.rateNormal;
+  const { rate } = orgRate(db, orgId);
   const groups = new Map<string, Staff[]>();
   for (const s of list) groups.set(s.taskGroup, [...(groups.get(s.taskGroup) ?? []), s]);
   for (const g of groups.values()) {
@@ -270,7 +302,23 @@ export function submitRanks(orgId: string): number {
   });
   return n;
 }
-export function decideRank(staffIds: string[], final: RankKey | null, reason: string, note: string): void {
+export interface DecideResult { done: number; skipped: { id: string; name: string; reasons: string[] }[] }
+/** Quyết định mức xếp loại; hồ sơ vi phạm điều kiện bắt buộc của nghị định bị bỏ qua và trả về lý do. */
+export function decideRank(staffIds: string[], final: RankKey | null, reason: string, note: string): DecideResult {
+  const res: DecideResult = { done: 0, skipped: [] };
+  if (denied("decide", "quyết định mức xếp loại")) return res;
+  const db0 = getDb(); const ix = buildIx(db0); const meId = db0.personas[db0.ui.role];
+  const okIds: string[] = [];
+  for (const id of staffIds) {
+    const s = db0.staff.find((x) => x.id === id); const r = db0.ranks.find((x) => x.staffId === id);
+    if (!s || !r || r.status === "da_cb") continue;
+    const f = final ?? r.pHr;
+    const reasons = id === meId ? ["Không được tự quyết định mức xếp loại của chính mình"] : f ? rankViolations(db0, ix, s, f) : ["Chưa có mức đề xuất"];
+    if (reasons.length) res.skipped.push({ id, name: s.name, reasons }); else okIds.push(id);
+  }
+  res.done = okIds.length;
+  if (!okIds.length) return res;
+  staffIds = okIds;
   update((d) => {
     for (const id of staffIds) {
       const r = d.ranks.find((x) => x.staffId === id); if (!r || r.status === "da_cb") continue;
@@ -279,8 +327,10 @@ export function decideRank(staffIds: string[], final: RankKey | null, reason: st
     audit(d, "Quyết định mức xếp loại", `${staffIds.length} hồ sơ${final ? ` – ${RANK[final].short}` : " – theo mức đề xuất"}`);
     notify(d, { type: "Có yêu cầu tổng hợp", title: "Hồ sơ xếp loại đã có quyết định, chờ công bố", body: `${who(d)} đã quyết định mức xếp loại của ${staffIds.length} hồ sơ.`, roles: ["tccb", "tham_quyen"], link: "/to-chuc/cong-bo" });
   });
+  return res;
 }
 export function publishRanks(staffIds: string[]): void {
+  if (denied("publish", "công bố kết quả xếp loại")) return;
   update((d) => {
     for (const id of staffIds) {
       const r = d.ranks.find((x) => x.staffId === id); if (!r || r.status !== "da_qd" || !r.final) continue;

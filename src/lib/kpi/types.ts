@@ -100,6 +100,8 @@ export interface Config {
   penalty: Record<Kind, boolean>;
   penaltyRate: number;
   capRatio: boolean;
+  /** Nhiệm vụ đột xuất tính ngoài tổng giao ban đầu (công chức: luôn bật theo NĐ 335). */
+  extraOutside: Record<Kind, boolean>;
   rounding: number;
   complexity: { level: number; name: string; weight: number }[];
   bands: { key: RankKey; min: number; name: string }[];
