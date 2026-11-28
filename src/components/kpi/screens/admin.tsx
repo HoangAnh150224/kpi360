@@ -7,12 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { audit, resetDemo, update, useDb } from "@/lib/kpi/store";
 import { askConfirm } from "@/lib/kpi/ui";
-import { ACTIONS, RANK, ROLES, can, decreeName, roleName, unitName } from "@/lib/kpi/roles";
+import { ACTIONS, ROLES, can, decreeName, roleName, unitName } from "@/lib/kpi/roles";
 import { fmt, fmtDate, nowStamp, uid } from "@/lib/kpi/format";
-import { bandOf, taskScore } from "@/lib/kpi/calc";
 import type { Action, Audit, FKey, Regulation, RoleKey, Staff } from "@/lib/kpi/types";
 import { DataTable } from "../DataTable";
-import { DemoNote, Field, Info, Panel, Pill, RankPill, ScoreText, Sel } from "../common";
+import { DemoNote, Field, Info, Panel, Pill, Sel } from "../common";
 import { FormDialog, WorkflowScreen } from "./catalogs";
 import { FormulaScreen } from "./scoring";
 

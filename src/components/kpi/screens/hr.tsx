@@ -15,7 +15,7 @@ import { askConfirm, openStaff } from "@/lib/kpi/ui";
 import { E_STATUS, O_STATUS, RANK, RANK_KEYS, R_STATUS, can, decreeName, scopeStaff, unitName } from "@/lib/kpi/roles";
 import { DEMO_TODAY, avg, fmt, fmtDate, sum, uid } from "@/lib/kpi/format";
 import { bandOf, capRate, orgExcellentCap, orgScore, periodScore } from "@/lib/kpi/calc";
-import { ALL_MONTHS, EVAL_ORDER, autoPropose, capStats, conditions, decideRank, lockMonth, monthLocked, monthName, publishRanks, remind, submitRanks, synthesize, workMonth, yearAvg } from "@/lib/kpi/actions";
+import { ALL_MONTHS, EVAL_ORDER, worse, autoPropose, capStats, conditions, decideRank, lockMonth, monthLocked, monthName, publishRanks, remind, submitRanks, synthesize, workMonth, yearAvg } from "@/lib/kpi/actions";
 import { titleName } from "@/lib/kpi/docs";
 import { pdfDoc, printDoc, type DocSpec } from "@/lib/kpi/export";
 import type { Meeting, OrgEval, Petition, RankKey, Staff, YearRank } from "@/lib/kpi/types";
@@ -339,7 +339,7 @@ function Approval() {
         <Sel value={st} onChange={setSt} className="w-44" options={[{ v: "all", l: "Tất cả trạng thái" }, ...Object.keys(R_STATUS).map((k) => ({ v: k, l: R_STATUS[k]?.name ?? k }))]} />
         <Button size="sm" variant="outline" onClick={() => toast.promise(pdfDoc(decisionDoc(), "danh-sach-xep-loai-2026"), { loading: "Đang tạo quyết định...", success: "Đã tạo danh sách kèm quyết định (PDF)", error: "Lỗi tạo tệp" })}><FileText />Tạo quyết định</Button></>}>
         <DataTable rows={rows} rowKey={(x) => x.s.id} selectable doc={{ org: "Sở Y tế", title: "Hồ sơ trình quyết định xếp loại chất lượng", subtitle: "Năm 2026" }} empty="Không có hồ sơ ở trạng thái này"
-          cols={[...rankCols(db), { key: "a", header: "Thao tác", value: () => "", noSort: true, noExport: true, cell: (x) => (x.r.status === "cho_qd" || x.r.status === "da_qd" ? <Button size="sm" className="h-6" disabled={!ok} onClick={() => { setCur(x); setV({ final: x.r.final ?? x.r.pHr ?? "tot", note: x.r.note, reason: x.r.reason }); setErr(""); }}>Quyết định</Button> : null) }]}
+          cols={[...rankCols(db), { key: "a", header: "Thao tác", value: () => "", noSort: true, noExport: true, cell: (x) => (x.r.status === "cho_qd" || x.r.status === "da_qd" ? <Button size="sm" className="h-6" disabled={!ok} onClick={() => { setCur(x); setV({ final: x.r.final ?? (x.r.pHr && x.y != null ? worse(x.r.pHr, bandOf(x.y)) : x.r.pHr ?? "tot"), note: x.r.note, reason: x.r.reason }); setErr(""); }}>Quyết định</Button> : null) }]}
           bulk={(sel, clear) => <Button size="sm" className="h-6" disabled={!ok} onClick={() => { const good = sel.filter((x) => x.r.status === "cho_qd" && x.cond.ok && x.r.pHr && !(x.r.pHr === "xs" && isOver(x))); if (!good.length) return void toast.error("Không có hồ sơ đủ điều kiện phê duyệt theo lô"); askConfirm({ title: `Phê duyệt theo lô ${good.length}/${sel.length} hồ sơ đủ điều kiện?`, desc: "Mức xếp loại lấy theo mức cơ quan tổng hợp đề xuất. Hồ sơ không đủ điều kiện hoặc thuộc nhóm vượt hạn mức xuất sắc phải quyết định từng trường hợp.", onOk: () => { const res = decideRank(good.map((x) => x.s.id), null, "", ""); if (res.done) toast.success(`Đã phê duyệt ${res.done} hồ sơ`); if (res.skipped.length) toast.error(`${res.skipped.length} hồ sơ không được phê duyệt: ${res.skipped[0]?.name} – ${res.skipped[0]?.reasons[0]}`); clear(); } }); }}>Phê duyệt theo lô</Button>} />
       </Panel>
       <Dialog open={cur != null} onOpenChange={(o) => !o && setCur(null)}><DialogContent className="max-w-2xl">
