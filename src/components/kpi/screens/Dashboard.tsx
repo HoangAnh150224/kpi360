@@ -119,7 +119,7 @@ export function Dashboard() {
     return ["Phẩm chất, kỷ luật", "Năng lực, trách nhiệm", "Đổi mới, sáng tạo", "Số lượng", "Chất lượng", "Tiến độ"].map((name, i) => ({ k: name, cn: a[i] ?? 0, ql: b[i] ?? 0 }));
   }, [rows, per, ix, db.config]);
 
-  const caps = useMemo(() => capStats(db, ix).filter((c) => orgs.some((o) => o.id === c.orgId) && (f.org === "all" || c.orgId === f.org)).map((c) => ({ ...c, name: `${db.units.find((u) => u.id === c.orgId)?.short} · ${short(c.group, 14)}` })).filter((c) => c.nGood > 0), [db, ix, orgs, f.org]);
+  const caps = useMemo(() => capStats(db, ix).filter((c) => orgs.some((o) => o.id === c.orgId) && (f.org === "all" || c.orgId === f.org)).map((c) => ({ ...c, name: `${db.units.find((u) => u.id === c.orgId)?.short} · ${short(c.group, 11)}` })).filter((c) => c.nGood > 0), [db, ix, orgs, f.org]);
   const orgEv = db.orgEvals.filter((o) => { const u = db.units.find((x) => x.id === o.unitId); return u && orgs.some((g) => g.id === u.orgId) && (f.org === "all" || u.orgId === f.org); });
 
   const alerts = useMemo(() => {
@@ -222,7 +222,7 @@ export function Dashboard() {
 
       {inProg ? <DemoNote>Kỳ <b>{per.name}</b> đang thực hiện: điểm là <b>tạm tính</b>, chỉ gồm các phiếu đã gửi đánh giá và nhiệm vụ đã được xác nhận. Phân bố điểm KPI định kỳ không phải là kết quả xếp loại chất lượng chính thức cuối năm.</DemoNote> : null}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
         <Stat label="Tổng số đơn vị" value={k.units} icon={Building2} tone="navy" sub="phòng, khoa, bộ phận" onClick={() => setDetail({ title: "Cán bộ theo đơn vị", staff: rows })} />
         <Stat label="Tổng số cán bộ" value={rows.length} icon={Users} tone="navy" sub={`${rows.filter((r) => r.s.kind === "cc").length} CC · ${rows.filter((r) => r.s.kind === "vc").length} VC`} onClick={() => setDetail({ title: "Danh sách cán bộ", staff: rows })} />
         <Stat label="Điểm KPI trung bình" value={fmt(k.cur.avg)} icon={Gauge} delta={dl(k.cur.avg, k.prev?.avg)} sub="so với kỳ trước" spark={k.series.map((x) => x.avg ?? 0).filter((v) => v > 0)} onClick={() => open("Cán bộ đã có điểm KPI", (r) => r.cur.total != null)} />
@@ -245,13 +245,13 @@ export function Dashboard() {
                 <Chart><LineChart data={k.series} margin={{ top: 8, right: 12, left: -18, bottom: 0 }} onClick={(e) => { const m = (e as { activePayload?: { payload?: { m?: number } }[] } | null)?.activePayload?.[0]?.payload?.m; if (m) update((d) => { d.ui.periodId = `M${String(m).padStart(2, "0")}`; }); }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" {...AX} /><YAxis domain={[0, 100]} {...AX} /><Tooltip {...TT} /><Legend {...LG} />
                   <ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" /><ReferenceLine y={70} stroke="var(--chart-2)" strokeDasharray="4 4" />
-                  <Line type="monotone" dataKey="avg" name="Tổng điểm KPI" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls />
-                  <Line type="monotone" dataKey="nv" name="Điểm nhiệm vụ (/70)" stroke="var(--chart-2)" strokeWidth={1.5} dot={false} connectNulls /><Line type="monotone" dataKey="chung" name="Điểm tiêu chí chung (/30)" stroke="var(--chart-3)" strokeWidth={1.5} dot={false} connectNulls />
+                  <Line isAnimationActive={false} type="monotone" dataKey="avg" name="Tổng điểm KPI" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls />
+                  <Line isAnimationActive={false} type="monotone" dataKey="nv" name="Điểm nhiệm vụ (/70)" stroke="var(--chart-2)" strokeWidth={1.5} dot={false} connectNulls /><Line isAnimationActive={false} type="monotone" dataKey="chung" name="Điểm tiêu chí chung (/30)" stroke="var(--chart-3)" strokeWidth={1.5} dot={false} connectNulls />
                 </LineChart></Chart>
               </Panel>
               <Panel title="Phân bố cá nhân theo khoảng điểm" desc="Điểm KPI định kỳ – bấm để lọc bảng">
                 {rows.some((r) => r.band) ? <Chart><PieChart><Tooltip {...TT} /><Legend {...LG} layout="vertical" align="right" verticalAlign="middle" />
-                  <Pie data={dist} dataKey="value" nameKey="name" innerRadius="52%" outerRadius="82%" paddingAngle={2} cx="38%" onClick={(d: { key?: RankKey }) => d.key && setBoth({ band: f.band === d.key ? "all" : d.key })} className="cursor-pointer">
+                  <Pie isAnimationActive={false} data={dist} dataKey="value" nameKey="name" innerRadius="52%" outerRadius="82%" paddingAngle={2} cx="38%" onClick={(d: { key?: RankKey }) => d.key && setBoth({ band: f.band === d.key ? "all" : d.key })} className="cursor-pointer">
                     {dist.map((d) => <Cell key={d.key} fill={RANK[d.key].color} stroke="var(--card)" opacity={f.band === "all" || f.band === d.key ? 1 : 0.35} />)}
                   </Pie></PieChart></Chart> : <Empty title="Chưa có điểm trong kỳ" />}
               </Panel>
@@ -259,7 +259,7 @@ export function Dashboard() {
             <Panel title={`So sánh điểm KPI giữa các ${level === "org" ? "đơn vị" : level === "unit" ? "phòng, khoa" : "cán bộ"}`} desc={level === "staff" ? "Bấm vào cột để mở hồ sơ cán bộ" : "Bấm vào cột để xem chi tiết cấp dưới (drill-down)"}>
               <Chart h={260}><BarChart data={groups} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={groups.length > 8 ? -30 : 0} textAnchor={groups.length > 8 ? "end" : "middle"} height={groups.length > 8 ? 64 : 28} /><YAxis domain={[0, 100]} {...AX} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
                 <ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" /><ReferenceLine y={70} stroke="var(--chart-2)" strokeDasharray="4 4" />
-                <RBar dataKey="diem" name="Điểm KPI trung bình" radius={[4, 4, 0, 0]} maxBarSize={44} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)}>{groups.map((g) => <Cell key={g.id} fill={g.diem >= 90 ? "var(--chart-1)" : g.diem >= 70 ? "var(--chart-2)" : g.diem >= 50 ? "var(--chart-3)" : "var(--chart-4)"} />)}</RBar>
+                <RBar isAnimationActive={false} dataKey="diem" name="Điểm KPI trung bình" fill="var(--chart-2)" radius={[4, 4, 0, 0]} maxBarSize={44} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)}>{groups.map((g) => <Cell key={g.id} fill={g.diem >= 90 ? "var(--chart-1)" : g.diem >= 70 ? "var(--chart-2)" : g.diem >= 50 ? "var(--chart-3)" : "var(--chart-4)"} />)}</RBar>
               </BarChart></Chart>
             </Panel>
           </TabsContent>
@@ -268,11 +268,11 @@ export function Dashboard() {
             <div className="grid gap-4 lg:grid-cols-2">
               <Panel title="Kết quả theo các tiêu chí đánh giá" desc="Thang 100 – so sánh cá nhân và lãnh đạo, quản lý">
                 <Chart h={270}><RadarChart data={radar} outerRadius="70%"><PolarGrid stroke="var(--border)" /><PolarAngleAxis dataKey="k" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} /><PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} /><Tooltip {...TT} /><Legend {...LG} />
-                  <Radar name="Không giữ chức vụ" dataKey="cn" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.28} /><Radar name="Lãnh đạo, quản lý" dataKey="ql" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.1} /></RadarChart></Chart>
+                  <Radar isAnimationActive={false} name="Không giữ chức vụ" dataKey="cn" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.28} /><Radar isAnimationActive={false} name="Lãnh đạo, quản lý" dataKey="ql" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.1} /></RadarChart></Chart>
               </Panel>
               <Panel title="Điểm tiêu chí chung và điểm kết quả nhiệm vụ" desc="Trung bình theo nhóm – tối đa 30 và 70 điểm">
                 <Chart h={270}><BarChart data={groups} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={groups.length > 6 ? -30 : 0} textAnchor={groups.length > 6 ? "end" : "middle"} height={groups.length > 6 ? 64 : 28} /><YAxis domain={[0, 100]} {...AX} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
-                  <RBar dataKey="chung" name="Tiêu chí chung (/30)" stackId="s" fill="var(--chart-3)" maxBarSize={40} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} /><RBar dataKey="nv" name="Kết quả nhiệm vụ (/70)" stackId="s" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={40} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} /></BarChart></Chart>
+                  <RBar isAnimationActive={false} dataKey="chung" name="Tiêu chí chung (/30)" stackId="s" fill="var(--chart-3)" maxBarSize={40} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} /><RBar isAnimationActive={false} dataKey="nv" name="Kết quả nhiệm vụ (/70)" stackId="s" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={40} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} /></BarChart></Chart>
               </Panel>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
@@ -287,7 +287,7 @@ export function Dashboard() {
             <DemoNote>Điểm của tổ chức được chấm theo bộ tiêu chí riêng (Điều 6, 7 NĐ 335; Điều 5, 6 NĐ 233), <b>không</b> lấy từ điểm trung bình cá nhân.</DemoNote>
             <Panel title="Điểm đánh giá tổ chức năm 2026" desc="Tiêu chí chung (tối đa 30) và kết quả thực hiện nhiệm vụ (tối đa 70)">
               <Chart h={280}><BarChart data={orgEv.map((o) => ({ name: short(db.units.find((u) => u.id === o.unitId)?.short ?? "", 14), chung: sum(o.general), nv: sum(o.task) }))} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={-35} textAnchor="end" height={70} /><YAxis domain={[0, 100]} {...AX} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} /><ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" />
-                <RBar dataKey="chung" name="Tiêu chí chung" stackId="s" fill="var(--chart-5)" maxBarSize={32} /><RBar dataKey="nv" name="Kết quả thực hiện nhiệm vụ" stackId="s" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={32} /></BarChart></Chart>
+                <RBar isAnimationActive={false} dataKey="chung" name="Tiêu chí chung" stackId="s" fill="var(--chart-5)" maxBarSize={32} /><RBar isAnimationActive={false} dataKey="nv" name="Kết quả thực hiện nhiệm vụ" stackId="s" fill="var(--chart-1)" radius={[4, 4, 0, 0]} maxBarSize={32} /></BarChart></Chart>
             </Panel>
             <Panel title="Tình hình đánh giá, xếp loại tổ chức" actions={<Button size="sm" variant="outline" onClick={() => go("/to-chuc/danh-gia-to-chuc")}>Mở phân hệ đánh giá tổ chức</Button>} bodyClass="p-0">
               <div className="max-h-80 overflow-auto"><table className="w-full text-xs"><thead className="sticky top-0 bg-secondary"><tr>{["Tổ chức", "Văn bản", "Tổng điểm", "Mức đề xuất", "Mức công nhận", "Trạng thái"].map((h) => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
@@ -298,15 +298,15 @@ export function Dashboard() {
           <TabsContent value="nv" className="space-y-4">
             <Panel title="Số lượng nhiệm vụ theo tình trạng thực hiện" desc="Quá hạn được tính tự động từ hạn hoàn thành và trạng thái">
               <Chart h={260}><BarChart data={groups} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={groups.length > 8 ? -30 : 0} textAnchor={groups.length > 8 ? "end" : "middle"} height={groups.length > 8 ? 64 : 28} /><YAxis {...AX} allowDecimals={false} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
-                {STATUS_KEYS.map((s, i) => <RBar key={s} dataKey={s} stackId="s" name={["Hoàn thành", "Đang thực hiện", "Quá hạn", "Chưa thực hiện"][i]!} fill={["var(--chart-1)", "var(--chart-2)", "var(--chart-4)", "var(--chart-5)"][i]!} maxBarSize={40} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} />)}</BarChart></Chart>
+                {STATUS_KEYS.map((s, i) => <RBar isAnimationActive={false} key={s} dataKey={s} stackId="s" name={["Hoàn thành", "Đang thực hiện", "Quá hạn", "Chưa thực hiện"][i]!} fill={["var(--chart-1)", "var(--chart-2)", "var(--chart-4)", "var(--chart-5)"][i]!} maxBarSize={40} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} />)}</BarChart></Chart>
             </Panel>
             <div className="grid gap-4 lg:grid-cols-2">
               <Panel title="Phân bố theo nguồn nhiệm vụ" desc="Nhiệm vụ chung, đột xuất, tự đăng ký – bấm để xem danh sách">
-                {tasks.length ? <Chart h={230}><PieChart><Tooltip {...TT} /><Legend {...LG} /><Pie data={src} dataKey="value" nameKey="name" outerRadius="78%" innerRadius="45%" paddingAngle={2} className="cursor-pointer" onClick={(d: { name?: string }) => setDetail({ title: d.name ?? "Nhiệm vụ", tasks: tasks.filter((a) => SOURCE[a.source] === d.name) })}>{src.map((s) => <Cell key={s.name} fill={s.fill} stroke="var(--card)" />)}</Pie></PieChart></Chart> : <Empty />}
+                {tasks.length ? <Chart h={230}><PieChart><Tooltip {...TT} /><Legend {...LG} /><Pie isAnimationActive={false} data={src} dataKey="value" nameKey="name" outerRadius="78%" innerRadius="45%" paddingAngle={2} className="cursor-pointer" onClick={(d: { name?: string }) => setDetail({ title: d.name ?? "Nhiệm vụ", tasks: tasks.filter((a) => SOURCE[a.source] === d.name) })}>{src.map((s) => <Cell key={s.name} fill={s.fill} stroke="var(--card)" />)}</Pie></PieChart></Chart> : <Empty />}
               </Panel>
               <Panel title="Tỷ lệ hoàn thành về số lượng, chất lượng, tiến độ" desc="Tính trên khối lượng sản phẩm/công việc đã quy đổi">
                 <Chart h={230}><BarChart data={abc} layout="vertical" margin={{ top: 8, right: 24, left: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} /><XAxis type="number" domain={[0, 100]} {...AX} unit="%" /><YAxis type="category" dataKey="name" {...AX} width={72} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} formatter={(v: number) => `${fmt(v)}%`} /><Legend {...LG} />
-                  <RBar dataKey="v" name="Tỷ lệ đạt" radius={[0, 4, 4, 0]} maxBarSize={30} label={{ position: "right", fontSize: 11, formatter: (v: number) => `${fmt(v)}%` }}>{abc.map((x, i) => <Cell key={x.name} fill={C[i]!} />)}</RBar></BarChart></Chart>
+                  <RBar isAnimationActive={false} dataKey="v" name="Tỷ lệ đạt" radius={[0, 4, 4, 0]} maxBarSize={30} label={{ position: "right", fontSize: 11, formatter: (v: number) => `${fmt(v)}%` }}>{abc.map((x, i) => <Cell key={x.name} fill={C[i]!} />)}</RBar></BarChart></Chart>
               </Panel>
             </div>
           </TabsContent>
@@ -317,7 +317,7 @@ export function Dashboard() {
             </div>
             <Panel title="Tiến độ thực hiện quy trình đánh giá theo đơn vị" desc={per.type === "thang" ? "Số phiếu theo từng bước của quy trình" : "Theo trạng thái của tháng gần nhất trong kỳ"}>
               <Chart h={Math.max(220, groups.length * 30 + 60)}><BarChart data={groups} layout="vertical" margin={{ top: 8, right: 12, left: 8, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} /><XAxis type="number" {...AX} allowDecimals={false} /><YAxis type="category" dataKey="name" {...AX} width={108} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
-                {EVAL_ORDER.map((s, i) => <RBar key={s} dataKey={s} stackId="s" name={E_STATUS[s]?.name ?? s} fill={["var(--border)", "var(--chart-5)", "var(--chart-3)", "var(--chart-4)", "var(--chart-2)", "var(--chart-1)", "var(--navy)"][i]!} maxBarSize={18} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} />)}</BarChart></Chart>
+                {EVAL_ORDER.map((s, i) => <RBar isAnimationActive={false} key={s} dataKey={s} stackId="s" name={E_STATUS[s]?.name ?? s} fill={["var(--border)", "var(--chart-5)", "var(--chart-3)", "var(--chart-4)", "var(--chart-2)", "var(--chart-1)", "var(--navy)"][i]!} maxBarSize={18} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)} />)}</BarChart></Chart>
             </Panel>
           </TabsContent>
 
@@ -325,8 +325,8 @@ export function Dashboard() {
             <DemoNote>Kết quả xếp loại chất lượng do <b>cấp có thẩm quyền quyết định</b> cuối năm. Đạt từ 90 điểm không mặc nhiên được xếp loại xuất sắc; tỷ lệ xuất sắc thông thường không quá {db.config.rateNormal}% (đặc biệt không quá {db.config.rateSpecial}%) số được xếp loại hoàn thành tốt nhiệm vụ trong cùng đơn vị và nhóm nhiệm vụ tương đồng.</DemoNote>
             <div className="grid gap-4 lg:grid-cols-3">
               <Panel className="lg:col-span-2" title="Số đề xuất xếp loại xuất sắc so với hạn mức" desc="Theo đơn vị × nhóm nhiệm vụ tương đồng – cột đỏ là vượt hạn mức">
-                <Chart h={300}><BarChart data={caps} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={-35} textAnchor="end" height={84} /><YAxis {...AX} allowDecimals={false} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
-                  <RBar dataKey="cap" name="Hạn mức tối đa" fill="var(--chart-5)" maxBarSize={18} /><RBar dataKey="nXs" name="Đề xuất / quyết định xuất sắc" maxBarSize={18} className="cursor-pointer" onClick={() => go("/to-chuc/ty-le-xuat-sac")}>{caps.map((c) => <Cell key={c.name} fill={c.over > 0 ? "var(--chart-4)" : "var(--chart-1)"} />)}</RBar></BarChart></Chart>
+                <Chart h={300}><BarChart data={caps} margin={{ top: 8, right: 8, left: 24, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={-40} textAnchor="end" height={104} /><YAxis {...AX} allowDecimals={false} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
+                  <RBar isAnimationActive={false} dataKey="cap" name="Hạn mức tối đa" fill="var(--chart-5)" maxBarSize={18} /><RBar isAnimationActive={false} dataKey="nXs" name="Đề xuất / quyết định xuất sắc" fill="var(--chart-1)" maxBarSize={18} className="cursor-pointer" onClick={() => go("/to-chuc/ty-le-xuat-sac")}>{caps.map((c) => <Cell key={c.name} fill={c.over > 0 ? "var(--chart-4)" : "var(--chart-1)"} />)}</RBar></BarChart></Chart>
               </Panel>
               <Panel title="Trạng thái hồ sơ xếp loại năm 2026" bodyClass="space-y-2">
                 {Object.keys(R_STATUS).map((s) => { const n = rows.filter((r) => r.rstatus === s).length; return <div key={s}><div className="mb-0.5 flex justify-between text-xs"><span>{R_STATUS[s]?.name}</span><span className="font-semibold">{n}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${rows.length ? (n / rows.length) * 100 : 0}%` }} /></div></div>; })}

@@ -189,9 +189,9 @@ function SelfEval() {
   const set = (p: Partial<typeof v>) => { setV({ ...v, ...p }); setDirty(true); };
   const save = (submit: boolean) => {
     if (submit) {
-      if (bad.some(Boolean)) { setTab("chung"); return toast.error("Không thể gửi: còn tiêu chí bắt buộc chưa chấm hoặc điểm không hợp lệ"); }
-      if (!v.strengths.trim() || !v.weaknesses.trim()) { setTab("th"); return toast.error("Vui lòng nhập ưu điểm và hạn chế trước khi gửi"); }
-    } else if (nums.some((n, i) => !Number.isNaN(n) && (n < 0 || n > crits[i]!.max))) return toast.error("Có điểm vượt quá điểm tối đa của tiêu chí");
+      if (bad.some(Boolean)) { setTab("chung"); return void toast.error("Không thể gửi: còn tiêu chí bắt buộc chưa chấm hoặc điểm không hợp lệ"); }
+      if (!v.strengths.trim() || !v.weaknesses.trim()) { setTab("th"); return void toast.error("Vui lòng nhập ưu điểm và hạn chế trước khi gửi"); }
+    } else if (nums.some((n, i) => !Number.isNaN(n) && (n < 0 || n > crits[i]!.max))) return void toast.error("Có điểm vượt quá điểm tối đa của tiêu chí");
     const run = () => { saveSelf(meS.id, m, { ...v, self: nums.map((n) => (Number.isNaN(n) ? 0 : n)) }, submit); setDirty(false); toast.success(submit ? "Đã gửi phiếu tới lãnh đạo đánh giá" : "Đã lưu nháp phiếu tự đánh giá"); };
     if (submit) askConfirm({ title: "Gửi phiếu tự đánh giá?", desc: "Sau khi gửi, bạn không thể chỉnh sửa cho đến khi lãnh đạo trả lại.", okText: "Gửi lãnh đạo", onOk: run }); else run();
   };

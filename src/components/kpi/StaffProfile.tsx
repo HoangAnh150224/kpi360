@@ -11,7 +11,7 @@ import { A_STATUS, E_STATUS, RANK, R_STATUS, SOURCE, decreeName, roleName, unitN
 import { avg, fmt, fmtDate, initials, pct } from "@/lib/kpi/format";
 import { bandOf, isCounted, isOverdue, periodScore } from "@/lib/kpi/calc";
 import { ALL_MONTHS, conditions, monthName, periodOf, workMonth, yearAvg } from "@/lib/kpi/actions";
-import { decreeOf, evalDoc, historyRows, parentOrg, titleName } from "@/lib/kpi/docs";
+import { critCode, decreeOf, evalDoc, historyRows, parentOrg, titleName } from "@/lib/kpi/docs";
 import { pdfDoc, printDoc } from "@/lib/kpi/export";
 import { AX, Chart, LG, TT } from "./charts";
 import { DataTable, type Col } from "./DataTable";
@@ -95,9 +95,9 @@ export function StaffProfile({ staffId }: { staffId: string }) {
           </dl>
           <div className="grid gap-4 lg:grid-cols-2">
             <div><h3 className="mb-1 text-sm font-semibold">Điểm KPI 12 tháng năm 2026</h3>
-              <Chart h={220}><LineChart data={data.trend} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" {...AX} /><YAxis domain={[40, 100]} {...AX} /><Tooltip {...TT} /><Legend {...LG} /><ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" /><ReferenceLine y={70} stroke="var(--chart-2)" strokeDasharray="4 4" /><Line type="monotone" dataKey="diem" name="Điểm cá nhân" stroke="var(--chart-1)" strokeWidth={2} dot={{ r: 2.5 }} connectNulls /><Line type="monotone" dataKey="nhom" name="TB nhóm chức danh" stroke="var(--chart-5)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} /></LineChart></Chart></div>
+              <Chart h={220}><LineChart data={data.trend} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" {...AX} /><YAxis domain={[40, 100]} {...AX} /><Tooltip {...TT} /><Legend {...LG} /><ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" /><ReferenceLine y={70} stroke="var(--chart-2)" strokeDasharray="4 4" /><Line isAnimationActive={false} type="monotone" dataKey="diem" name="Điểm cá nhân" stroke="var(--chart-1)" strokeWidth={2} dot={{ r: 2.5 }} connectNulls /><Line isAnimationActive={false} type="monotone" dataKey="nhom" name="TB nhóm chức danh" stroke="var(--chart-5)" strokeWidth={1.5} strokeDasharray="5 4" dot={false} /></LineChart></Chart></div>
             <div><h3 className="mb-1 text-sm font-semibold">Năng lực và kết quả (thang 100)</h3>
-              <Chart h={220}><RadarChart data={data.radar} outerRadius="72%"><PolarGrid stroke="var(--border)" /><PolarAngleAxis dataKey="k" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} /><PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} /><Tooltip {...TT} /><Legend {...LG} /><Radar name="Cá nhân" dataKey="v" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.3} /><Radar name="TB nhóm chức danh" dataKey="g" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.08} /></RadarChart></Chart></div>
+              <Chart h={220}><RadarChart data={data.radar} outerRadius="72%"><PolarGrid stroke="var(--border)" /><PolarAngleAxis dataKey="k" tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} /><PolarRadiusAxis domain={[0, 100]} tick={false} axisLine={false} /><Tooltip {...TT} /><Legend {...LG} /><Radar isAnimationActive={false} name="Cá nhân" dataKey="v" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.3} /><Radar isAnimationActive={false} name="TB nhóm chức danh" dataKey="g" stroke="var(--chart-2)" fill="var(--chart-2)" fillOpacity={0.08} /></RadarChart></Chart></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div><h3 className="mb-1 text-sm font-semibold">Nhiệm vụ nổi bật</h3><ul className="space-y-1 text-xs">{[...data.tasks].filter((a) => a.status === "hoan_thanh").sort((a, b) => b.accepted * b.w - a.accepted * a.w).slice(0, 3).map((a) => <li key={a.id}><button type="button" className="cursor-pointer text-info hover:underline" onClick={() => openTask(a.id)}>{a.name}</button> – {fmt(a.accepted * a.w)} điểm quy đổi</li>)}{!data.tasks.some((a) => a.status === "hoan_thanh") ? <li className="text-muted-foreground">Chưa có</li> : null}</ul></div>
@@ -120,7 +120,7 @@ export function StaffProfile({ staffId }: { staffId: string }) {
         <TabsContent value="tc">
           <p className="mb-2 text-xs text-muted-foreground">Phiếu {monthName(month)} · <StatusPill map={E_STATUS} k={e?.status ?? "chua"} /></p>
           <div className="overflow-auto rounded-md border"><table className="w-full text-xs"><thead className="bg-secondary"><tr><th className="px-2 py-1.5 text-left">Tiêu chí</th><th className="px-2 py-1.5 text-right">Tối đa</th><th className="px-2 py-1.5 text-right">Tự chấm</th><th className="px-2 py-1.5 text-right">Lãnh đạo</th></tr></thead>
-            <tbody>{crits.map((c, i) => <tr key={c.id} className="border-t"><td className="px-2 py-1.5">{c.group}.{i + 1} {c.name}</td><td className="px-2 py-1.5 text-right">{fmt(c.max, 2)}</td><td className="px-2 py-1.5 text-right">{fmt(e?.self?.[i], 2)}</td><td className="px-2 py-1.5 text-right">{fmt(e?.mgr?.[i], 2)}</td></tr>)}</tbody></table></div>
+            <tbody>{crits.map((c, i) => <tr key={c.id} className="border-t"><td className="px-2 py-1.5">{critCode(crits, i)} {c.name}</td><td className="px-2 py-1.5 text-right">{fmt(c.max, 2)}</td><td className="px-2 py-1.5 text-right">{fmt(e?.self?.[i], 2)}</td><td className="px-2 py-1.5 text-right">{fmt(e?.mgr?.[i], 2)}</td></tr>)}</tbody></table></div>
         </TabsContent>
         <TabsContent value="ql">{s.isManager ? (
           <div className="space-y-2 text-sm">

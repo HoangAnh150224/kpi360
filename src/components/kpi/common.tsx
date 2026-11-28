@@ -61,14 +61,14 @@ export function Stat({ label, value, sub, icon: Icon, delta, deltaUnit = "", inv
   return (
     <Tag type={onClick ? "button" : undefined} onClick={onClick} className={cn("flex min-w-0 flex-col gap-1.5 rounded-[10px] border bg-card p-3 text-left shadow-card", onClick && "cursor-pointer transition-colors hover:border-primary/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring")}>
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs font-medium text-muted-foreground">{label}</span>
+        <span className="line-clamp-2 text-xs font-medium leading-tight text-muted-foreground">{label}</span>
         <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-md", tones[tone])}><Icon className="h-4 w-4" /></span>
       </div>
       <div className="flex items-end justify-between gap-2">
         <span className="text-2xl font-semibold leading-none tracking-tight text-foreground">{value}</span>
         {spark ? <Spark data={spark} className={tone === "danger" ? "text-destructive" : "text-primary"} /> : null}
       </div>
-      <div className="flex min-h-4 items-center gap-1 text-xs text-muted-foreground">
+      <div className="flex min-h-4 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
         {delta != null ? (
           <span className={cn("inline-flex items-center font-medium", good ? "text-primary" : "text-destructive")}>
             {delta >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}

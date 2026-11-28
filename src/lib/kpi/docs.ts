@@ -49,3 +49,8 @@ export function historyRows(db: Db, ix: Ix, s: Staff): (string | number | null)[
   return out;
 }
 export const fmtD = fmtDate;
+
+export function critCode(crits: { group: string }[], i: number): string {
+  const g = crits[i]?.group ?? "";
+  return `${g}.${crits.slice(0, i + 1).filter((c) => c.group === g).length}`;
+}

@@ -13,7 +13,7 @@ import { A_STATUS, E_STATUS, REG_STATUS, SOURCE, can, directReports, managed, sc
 import { DEMO_TODAY, avg, fmt, fmtDate, iso, match, pct, uid } from "@/lib/kpi/format";
 import { bandOf, isCounted, isDueSoon, isOverdue, periodScore } from "@/lib/kpi/calc";
 import { assignTasks, confirmResult, decideReg, forwardHr, leaderEval, monthLocked, monthName, releaseDraft, workMonth, type AssignInput } from "@/lib/kpi/actions";
-import { decreeOf, titleName } from "@/lib/kpi/docs";
+import { critCode, decreeOf, titleName } from "@/lib/kpi/docs";
 import { exportCsv, parseCsv } from "@/lib/kpi/export";
 import type { Assignment, Source, Staff } from "@/lib/kpi/types";
 import { DataTable, type Col } from "../DataTable";
@@ -116,7 +116,7 @@ function Assign() {
   const list = db.assignments.filter((a) => ids.has(a.staffId) && a.month === m && (st === "all" || a.status === st));
   const copyPrev = () => {
     const prev = db.assignments.filter((a) => ids.has(a.staffId) && a.month === m - 1 && a.source === "chung" && isCounted(a));
-    if (!prev.length) return toast.error("Kỳ trước không có nhiệm vụ chung để sao chép");
+    if (!prev.length) return void toast.error("Kỳ trước không có nhiệm vụ chung để sao chép");
     askConfirm({ title: `Sao chép ${prev.length} nhiệm vụ chung của kỳ trước?`, desc: `Các nhiệm vụ sẽ được giao lại cho ${monthName(m)} với hạn cuối tháng.`, onOk: () => { const last = new Date(2026, m, 0).getDate(); const n = assignTasks(prev.map((a) => ({ staffId: a.staffId, tplId: a.tplId, qty: a.qty, source: "chung" as Source, start: iso(2026, m, 1), due: iso(2026, m, last), note: "Sao chép từ kỳ trước", month: m })), false); toast.success(`Đã sao chép và giao ${n} nhiệm vụ`); } });
   };
   const importCsv = async (file: File) => {
@@ -270,10 +270,10 @@ function LeaderEval() {
   const tasks = s ? (ix.byStaffMonth.get(`${s.id}-${m}`) ?? []).filter(isCounted) : [];
   const done = (decision: "xong" | "tra_lai") => {
     if (!e || !s) return;
-    if (decision === "tra_lai") { if (note.trim().length < 5) return toast.error("Nhập nội dung yêu cầu bổ sung trước khi trả lại"); }
+    if (decision === "tra_lai") { if (note.trim().length < 5) return void toast.error("Nhập nội dung yêu cầu bổ sung trước khi trả lại"); }
     else {
-      if (nums.some((n, i) => Number.isNaN(n) || n < 0 || n > crits[i]!.max)) return toast.error("Điểm đánh giá phải trong giới hạn từ 0 đến điểm tối đa của tiêu chí");
-      if (changed && reason.trim().length < 5) return toast.error("Điểm lãnh đạo khác điểm tự chấm – bắt buộc nhập lý do điều chỉnh");
+      if (nums.some((n, i) => Number.isNaN(n) || n < 0 || n > crits[i]!.max)) return void toast.error("Điểm đánh giá phải trong giới hạn từ 0 đến điểm tối đa của tiêu chí");
+      if (changed && reason.trim().length < 5) return void toast.error("Điểm lãnh đạo khác điểm tự chấm – bắt buộc nhập lý do điều chỉnh");
       if (tasks.some((a) => a.status === "cho_xac_nhan")) toast.warning("Còn nhiệm vụ chờ xác nhận kết quả – điểm nhiệm vụ sẽ thay đổi sau khi xác nhận");
     }
     leaderEval(e.id, { mgr: nums, mgmt: mg, note: note.trim(), reason: changed ? reason.trim() : "" }, decision);
@@ -287,13 +287,13 @@ function LeaderEval() {
       </Panel>
       {s ? <div className="min-w-0 space-y-4">
         <Panel title={`Phiếu đánh giá – ${s.name}`} desc={`${titleName(db, s)} · ${unitName(db, s.unitId)} · ${monthName(m)}`} actions={<Button size="sm" variant="outline" onClick={() => openStaff(s.id)}>Xem hồ sơ KPI</Button>}>
-          <dl className="grid grid-cols-2 gap-3 md:grid-cols-6"><Info label="Trạng thái phiếu"><StatusPill map={E_STATUS} k={e?.status ?? "chua"} /></Info><Info label="Tỷ lệ số lượng">{pct(mx?.a)}</Info><Info label="Tỷ lệ chất lượng">{pct(mx?.b)}</Info><Info label="Tỷ lệ tiến độ">{pct(mx?.c)}</Info><Info label="Điểm nhiệm vụ /70">{fmt(mx?.task, 2)}</Info><Info label="Tổng điểm tạm tính"><ScoreText v={mx ? Math.round((nums.reduce((a, n) => a + (Number.isNaN(n) ? 0 : n), 0) + mx.task) * 100) / 100 : null} d={2} /></Info></dl>
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6"><Info label="Trạng thái phiếu"><StatusPill map={E_STATUS} k={e?.status ?? "chua"} /></Info><Info label="Tỷ lệ số lượng">{pct(mx?.a)}</Info><Info label="Tỷ lệ chất lượng">{pct(mx?.b)}</Info><Info label="Tỷ lệ tiến độ">{pct(mx?.c)}</Info><Info label="Điểm nhiệm vụ /70">{fmt(mx?.task, 2)}</Info><Info label="Tổng điểm tạm tính"><ScoreText v={mx ? Math.round((nums.reduce((a, n) => a + (Number.isNaN(n) ? 0 : n), 0) + mx.task) * 100) / 100 : null} d={2} /></Info></dl>
           {!e || e.status === "chua" || e.status === "nhap" ? <div className="mt-3"><DemoNote>Cán bộ chưa gửi phiếu tự đánh giá kỳ này. Có thể gửi nhắc việc từ Dashboard.</DemoNote></div> : null}
         </Panel>
         {e?.self ? <>
           <Panel title="So sánh điểm tiêu chí chung" desc="Điều chỉnh trong giới hạn điểm tối đa của từng tiêu chí; khác điểm tự chấm phải có lý do" bodyClass="p-0">
             <div className="overflow-auto"><table className="w-full text-xs"><thead className="bg-secondary"><tr>{["Tiêu chí", "Điểm tối đa", "Cá nhân tự chấm", "Lãnh đạo đánh giá", "Chênh lệch", "Nhận xét của cá nhân"].map((h) => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
-              <tbody>{crits.map((c, i) => { const d = (nums[i] ?? 0) - (e.self?.[i] ?? 0); return <tr key={c.id} className="border-t"><td className="px-3 py-1.5">{c.group}.{i + 1} {c.name}</td><td className="px-3 py-1.5">{fmt(c.max, 2)}</td><td className="px-3 py-1.5">{fmt(e.self?.[i], 2)}</td>
+              <tbody>{crits.map((c, i) => { const d = (nums[i] ?? 0) - (e.self?.[i] ?? 0); return <tr key={c.id} className="border-t"><td className="px-3 py-1.5">{critCode(crits, i)} {c.name}</td><td className="px-3 py-1.5">{fmt(c.max, 2)}</td><td className="px-3 py-1.5">{fmt(e.self?.[i], 2)}</td>
                 <td className="w-28 px-3 py-1.5"><Input type="number" step={0.25} min={0} max={c.max} disabled={!editable} value={mgr[i] ?? ""} aria-label={`Điểm lãnh đạo tiêu chí ${i + 1}`} onChange={(ev) => { const x = [...mgr]; x[i] = ev.target.value; setMgr(x); }} className="h-7 text-xs" /></td>
                 <td className={cn("px-3 py-1.5 font-medium", d < 0 ? "text-destructive" : d > 0 ? "text-primary" : "text-muted-foreground")}>{d === 0 ? "0" : `${d > 0 ? "+" : ""}${fmt(d, 2)}`}</td><td className="px-3 py-1.5 text-muted-foreground">{e.cNotes?.[i] || "—"}</td></tr>; })}
                 <tr className="border-t bg-secondary font-semibold"><td className="px-3 py-2">Tổng cộng</td><td className="px-3 py-2">30</td><td className="px-3 py-2">{fmt(e.self.reduce((a, b) => a + b, 0), 2)}</td><td className="px-3 py-2">{fmt(nums.reduce((a, n) => a + (Number.isNaN(n) ? 0 : n), 0), 2)}</td><td /><td /></tr></tbody></table></div>
