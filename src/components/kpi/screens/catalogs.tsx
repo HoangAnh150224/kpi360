@@ -188,11 +188,11 @@ function StaffCat() {
 
 function RolesCat() {
   const db = useDb();
-  return <Panel title="11 vai trò hệ thống" desc="Phân quyền theo vai trò kết hợp phạm vi dữ liệu theo đơn vị (RBAC)"><div className="mb-3"><DemoNote>Trong bản trình diễn, việc chuyển vai trò chỉ thay đổi giao diện. Khi tích hợp máy chủ thật, quyền và phạm vi dữ liệu phải được kiểm tra ở phía máy chủ, không chỉ ẩn menu.</DemoNote></div>
+  return <Panel title="11 vai trò hệ thống" desc="Phân quyền theo vai trò kết hợp phạm vi dữ liệu theo đơn vị (RBAC)"><div className="mb-3"><DemoNote>Vai trò của mỗi tài khoản do quản trị hệ thống cấp. Quyền và phạm vi dữ liệu được kiểm tra ở phía máy chủ, không chỉ ẩn menu.</DemoNote></div>
     <DataTable rows={ROLES} rowKey={(r) => r.key} pageSize={15} doc={{ org: "Sở Y tế", title: "Danh mục vai trò" }} cols={[
       { key: "i", header: "STT", value: (_r, i) => i + 1, align: "center" }, { key: "n", header: "Vai trò", value: (r) => r.name, cell: (r) => <span className="font-medium">{r.name}</span> }, { key: "d", header: "Mô tả", value: (r) => r.desc },
       { key: "s", header: "Phạm vi dữ liệu", value: (r) => ({ self: "Cá nhân", dept: "Phòng, khoa phụ trách", org: "Trong đơn vị", all: "Toàn ngành" })[r.scope] }, { key: "p", header: "Quyền nghiệp vụ", value: (r) => db.config.perms[r.key].map((a) => ACTIONS.find((x) => x.key === a)?.name).join("; ") || "Thao tác dữ liệu cá nhân / chỉ xem" },
-      { key: "u", header: "Người dùng trình diễn", value: (r) => db.staff.find((s) => s.id === db.personas[r.key])?.name ?? "" }, { key: "c", header: "Số tài khoản", value: (r) => db.staff.filter((s) => s.role === r.key).length, align: "right" }]} /></Panel>;
+      { key: "u", header: "Hồ sơ dùng khi xem thử", value: (r) => db.staff.find((s) => s.id === db.personas[r.key])?.name ?? "" }, { key: "c", header: "Số tài khoản", value: (r) => db.staff.filter((s) => s.role === r.key).length, align: "right" }]} /></Panel>;
 }
 
 function WorkTypes() {

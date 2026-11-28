@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as GroupSlugRouteImport } from './routes/$group.$slug'
 import { Route as CanBoIdRouteImport } from './routes/can-bo.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GroupSlugRoute = GroupSlugRouteImport.update({
@@ -31,30 +37,34 @@ const CanBoIdRoute = CanBoIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/$group/$slug': typeof GroupSlugRoute
   '/can-bo/$id': typeof CanBoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/$group/$slug': typeof GroupSlugRoute
   '/can-bo/$id': typeof CanBoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/reset-password': typeof ResetPasswordRoute
   '/$group/$slug': typeof GroupSlugRoute
   '/can-bo/$id': typeof CanBoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$group/$slug' | '/can-bo/$id'
+  fullPaths: '/' | '/reset-password' | '/$group/$slug' | '/can-bo/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$group/$slug' | '/can-bo/$id'
-  id: '__root__' | '/' | '/$group/$slug' | '/can-bo/$id'
+  to: '/' | '/reset-password' | '/$group/$slug' | '/can-bo/$id'
+  id: '__root__' | '/' | '/reset-password' | '/$group/$slug' | '/can-bo/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
   GroupSlugRoute: typeof GroupSlugRoute
   CanBoIdRoute: typeof CanBoIdRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$group/$slug': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
   GroupSlugRoute: GroupSlugRoute,
   CanBoIdRoute: CanBoIdRoute,
 }

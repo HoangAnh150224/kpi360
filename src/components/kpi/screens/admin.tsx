@@ -1,11 +1,16 @@
-import { useState, type ComponentType } from "react";
-import { KeyRound, Lock, LockOpen, PlugZap, Plus, RotateCcw } from "lucide-react";
+import { useCallback, useEffect, useState, type ComponentType } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { KeyRound, Lock, LockOpen, PlugZap, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { audit, resetDemo, update, useDb } from "@/lib/kpi/store";
+import { audit, update, useDb } from "@/lib/kpi/store";
+import { reloadCloud, useCloud } from "@/lib/kpi/cloud";
+import { createAccount, deleteAccount, listAccounts, updateAccount } from "@/lib/kpi/cloud.functions";
+import type { AccountRow } from "@/lib/kpi/cloud.server";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { askConfirm } from "@/lib/kpi/ui";
 import { ACTIONS, ROLES, can, decreeName, roleName, unitName } from "@/lib/kpi/roles";
 import { fmt, fmtDate, nowStamp, uid } from "@/lib/kpi/format";
@@ -16,16 +21,53 @@ import { FormDialog, WorkflowScreen } from "./catalogs";
 import { FormulaScreen } from "./scoring";
 
 function Accounts() {
-  const db = useDb(); const ok = can(db, "config") || can(db, "catalog");
+  const db = useDb(); const cloud = useCloud();
+  const admin = cloud.role === "qt_he_thong" && !cloud.readOnly;
+  const list = useServerFn(listAccounts), create = useServerFn(createAccount), change = useServerFn(updateAccount), remove = useServerFn(deleteAccount);
+  const [accs, setAccs] = useState<AccountRow[] | null>(null);
   const [role, setRole] = useState("all");
-  const rows = db.staff.filter((s) => role === "all" || s.role === role);
-  return <Panel title={`Tài khoản người dùng (${rows.length})`} desc="Tài khoản giả lập – tên đăng nhập lấy theo email" actions={<Sel value={role} onChange={setRole} className="w-56" options={[{ v: "all", l: "Vai trò: Tất cả" }, ...ROLES.map((r) => ({ v: r.key, l: r.name }))]} />}>
+  const [dlg, setDlg] = useState<{ s: Staff; acc?: AccountRow } | null>(null);
+  const [f, setF] = useState({ email: "", pw: "", role: "can_bo" }); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const reload = useCallback(() => { list().then((r) => (r.ok ? setAccs(r.rows) : toast.error(r.error))).catch(() => toast.error("Không tải được danh sách tài khoản")); }, [list]);
+  useEffect(() => { reload(); }, [reload]);
+  const by = new Map((accs ?? []).map((a) => [a.staffId, a]));
+  const rows = db.staff.filter((s) => role === "all" || (by.get(s.id)?.role ?? s.role) === role);
+  const run = async (p: Promise<{ ok: true } | { ok: false; error: string }>, done: string) => {
+    try { const r = await p; if (!r.ok) { toast.error(r.error); return false; } toast.success(done); reload(); void reloadCloud(); return true; }
+    catch { toast.error("Không kết nối được máy chủ"); return false; }
+  };
+  const open = (s: Staff, acc?: AccountRow) => { setErr(""); setF({ email: acc?.email ?? s.email, pw: "", role: acc?.role ?? s.role }); setDlg(acc ? { s, acc } : { s }); };
+  const save = async () => {
+    if (!dlg) return;
+    if (f.pw.length < 8) return setErr("Mật khẩu tối thiểu 8 ký tự");
+    if (!dlg.acc && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return setErr("Nhập địa chỉ email hợp lệ");
+    setBusy(true);
+    const ok = dlg.acc ? await run(change({ data: { userId: dlg.acc.userId, password: f.pw } }), "Đã đặt mật khẩu mới") : await run(create({ data: { staffId: dlg.s.id, email: f.email.trim(), password: f.pw, role: f.role as RoleKey } }), "Đã cấp tài khoản");
+    setBusy(false); if (ok) setDlg(null);
+  };
+  const st = (s: Staff) => { const a = by.get(s.id); return !a ? "Chưa cấp" : a.locked ? "Đã khóa" : "Hoạt động"; };
+  return <Panel title={`Tài khoản người dùng (${accs?.length ?? 0} tài khoản / ${db.staff.length} hồ sơ cán bộ)`} desc="Mỗi tài khoản gắn với một hồ sơ cán bộ và một vai trò. Chỉ quản trị hệ thống được cấp, khóa hoặc xóa tài khoản." actions={<Sel value={role} onChange={setRole} className="w-56" options={[{ v: "all", l: "Vai trò: Tất cả" }, ...ROLES.map((r) => ({ v: r.key, l: r.name }))]} />}>
     <DataTable<Staff> rows={rows} rowKey={(s) => s.id} doc={{ org: "Sở Y tế", title: "Danh sách tài khoản người dùng" }} cols={[
-      { key: "u", header: "Tên đăng nhập", value: (s) => s.email.split("@")[0] ?? "" }, { key: "n", header: "Họ và tên", value: (s) => s.name, cell: (s) => <span className="font-medium">{s.name}</span> }, { key: "o", header: "Đơn vị", value: (s) => unitName(db, s.unitId) },
-      { key: "r", header: "Vai trò", value: (s) => roleName(s.role), cell: (s) => <Sel value={s.role} disabled={!can(db, "config")} onChange={(v) => { update((d) => { const x = d.staff.find((y) => y.id === s.id); if (x) x.role = v as RoleKey; audit(d, "Thay đổi vai trò tài khoản", `${s.name}: ${roleName(v as RoleKey)}`); }); toast.success("Đã cập nhật vai trò"); }} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} className="h-7 w-52" /> },
-      { key: "s", header: "Trạng thái", value: (s) => (s.locked ? "Đã khóa" : "Hoạt động"), cell: (s) => <Pill cls={s.locked ? "bg-destructive/10 text-destructive border-destructive/20" : "bg-primary/10 text-primary border-primary/20"}>{s.locked ? "Đã khóa" : "Hoạt động"}</Pill> },
-      { key: "a", header: "Thao tác", value: () => "", noSort: true, noExport: true, cell: (s) => <span className="flex gap-1"><Button size="sm" variant="outline" className="h-6" disabled={!ok} onClick={() => askConfirm({ title: s.locked ? `Mở khóa tài khoản ${s.name}?` : `Khóa tài khoản ${s.name}?`, danger: !s.locked, onOk: () => { update((d) => { const x = d.staff.find((y) => y.id === s.id); if (x) x.locked = !x.locked; audit(d, s.locked ? "Mở khóa tài khoản" : "Khóa tài khoản", s.name); }); toast.success("Đã cập nhật trạng thái tài khoản"); } })}>{s.locked ? <><LockOpen />Mở khóa</> : <><Lock />Khóa</>}</Button>
-        <Button size="sm" variant="outline" className="h-6" disabled={!ok} onClick={() => askConfirm({ title: `Đặt lại mật khẩu cho ${s.name}?`, desc: "Mật khẩu tạm thời sẽ được gửi qua email (mô phỏng).", onOk: () => { update((d) => audit(d, "Đặt lại mật khẩu", s.name)); toast.success("Đã đặt lại mật khẩu (mô phỏng)"); } })}><KeyRound />Đặt lại mật khẩu</Button></span> }]} />
+      { key: "n", header: "Họ và tên", value: (s) => s.name, cell: (s) => <span className="font-medium">{s.name}</span> }, { key: "o", header: "Đơn vị", value: (s) => unitName(db, s.unitId) },
+      { key: "u", header: "Email đăng nhập", value: (s) => by.get(s.id)?.email ?? "" },
+      { key: "r", header: "Vai trò", value: (s) => roleName(by.get(s.id)?.role ?? s.role), cell: (s) => { const a = by.get(s.id); return a ? <Sel value={a.role} disabled={!admin} onChange={(v) => void run(change({ data: { userId: a.userId, role: v as RoleKey } }), "Đã cập nhật vai trò")} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} className="h-7 w-52" /> : <span className="text-muted-foreground">{roleName(s.role)}</span>; } },
+      { key: "s", header: "Trạng thái", value: st, cell: (s) => <Pill cls={st(s) === "Đã khóa" ? "bg-destructive/10 text-destructive border-destructive/20" : st(s) === "Hoạt động" ? "bg-primary/10 text-primary border-primary/20" : undefined}>{st(s)}</Pill> },
+      { key: "a", header: "Thao tác", value: () => "", noSort: true, noExport: true, cell: (s) => { const a = by.get(s.id); return !a ? <Button size="sm" variant="outline" className="h-6" disabled={!admin} onClick={() => open(s)}><Plus />Cấp tài khoản</Button> : <span className="flex gap-1">
+        <Button size="sm" variant="outline" className="h-6" disabled={!admin} onClick={() => askConfirm({ title: a.locked ? `Mở khóa tài khoản ${s.name}?` : `Khóa tài khoản ${s.name}?`, ...(a.locked ? {} : { desc: "Người này sẽ không đăng nhập được cho tới khi được mở khóa." }), danger: !a.locked, onOk: () => void run(change({ data: { userId: a.userId, locked: !a.locked } }), "Đã cập nhật trạng thái tài khoản") })}>{a.locked ? <><LockOpen />Mở khóa</> : <><Lock />Khóa</>}</Button>
+        <Button size="sm" variant="outline" className="h-6" disabled={!admin} onClick={() => open(s, a)}><KeyRound />Đặt mật khẩu</Button>
+        <Button size="sm" variant="outline" className="h-6" disabled={!admin} aria-label={`Xóa tài khoản ${s.name}`} onClick={() => askConfirm({ title: `Xóa tài khoản của ${s.name}?`, desc: "Hồ sơ cán bộ và dữ liệu đánh giá được giữ nguyên; chỉ tài khoản đăng nhập bị xóa.", danger: true, okText: "Xóa tài khoản", onOk: () => void run(remove({ data: { userId: a.userId } }), "Đã xóa tài khoản") })}><Trash2 /></Button></span>; } }]} />
+    <Dialog open={!!dlg} onOpenChange={(o) => !o && setDlg(null)}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>{dlg?.acc ? "Đặt mật khẩu mới" : "Cấp tài khoản"}</DialogTitle><DialogDescription>{dlg?.s.name} · {dlg ? unitName(db, dlg.s.unitId) : ""}</DialogDescription></DialogHeader>
+        <div className="space-y-3">
+          {dlg?.acc ? null : <Field label="Email đăng nhập" required><Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>}
+          {dlg?.acc ? null : <Field label="Vai trò" required><Sel value={f.role} onChange={(v) => setF({ ...f, role: v })} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} /></Field>}
+          <Field label={dlg?.acc ? "Mật khẩu mới" : "Mật khẩu ban đầu"} required hint="Tối thiểu 8 ký tự. Hãy chuyển mật khẩu cho cán bộ qua kênh riêng và yêu cầu đổi sau lần đăng nhập đầu."><Input type="password" autoComplete="new-password" value={f.pw} onChange={(e) => setF({ ...f, pw: e.target.value })} /></Field>
+          {err ? <p role="alert" className="text-sm text-destructive">{err}</p> : null}
+        </div>
+        <DialogFooter><Button variant="outline" onClick={() => setDlg(null)}>Hủy</Button><Button onClick={() => void save()} disabled={busy}>{busy ? "Đang lưu..." : dlg?.acc ? "Lưu mật khẩu" : "Cấp tài khoản"}</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
   </Panel>;
 }
 
@@ -38,7 +80,7 @@ function Perms() {
     update((d) => { const l = d.config.perms[r]; if (on) l.push(a); else d.config.perms[r] = l.filter((x) => x !== a); audit(d, on ? "Cấp quyền" : "Thu hồi quyền", `${roleName(r)} – ${ACTIONS.find((x) => x.key === a)?.name}`); });
   };
   return <Panel title="Ma trận phân quyền theo vai trò" desc="Thay đổi có hiệu lực ngay với các nút chức năng trong hệ thống">
-    <div className="mb-3"><DemoNote>Quyền nghiệp vụ kết hợp với phạm vi dữ liệu theo đơn vị. Bản trình diễn chỉ kiểm tra ở giao diện; hệ thống thật phải kiểm tra quyền tại máy chủ.</DemoNote></div>
+    <div className="mb-3"><DemoNote>Quyền nghiệp vụ kết hợp với phạm vi dữ liệu theo đơn vị. Quyền và phạm vi dữ liệu được kiểm tra tại máy chủ ở mỗi lần đọc và ghi, không chỉ ẩn nút trên giao diện.</DemoNote></div>
     <div className="overflow-auto rounded-md border"><table className="w-full border-separate border-spacing-0 text-xs"><thead><tr><th className="sticky left-0 top-0 z-20 border-b border-r bg-secondary px-3 py-2 text-left">Vai trò</th>{ACTIONS.map((a) => <th key={a.key} className="border-b bg-secondary px-2 py-2 text-center font-medium">{a.name}</th>)}</tr></thead>
       <tbody>{ROLES.map((r) => <tr key={r.key}><td className="sticky left-0 z-10 whitespace-nowrap border-b border-r bg-card px-3 py-2 font-medium">{r.name}</td>{ACTIONS.map((a) => <td key={a.key} className="border-b px-2 py-2 text-center"><Checkbox checked={db.config.perms[r.key].includes(a.key)} disabled={!ok} aria-label={`${r.name} – ${a.name}`} onCheckedChange={(c) => toggle(r.key, a.key, c === true)} /></td>)}</tr>)}</tbody></table></div>
   </Panel>;
@@ -105,12 +147,12 @@ function AuditLog() {
 function Integrations() {
   const db = useDb(); const ok = can(db, "config");
   const IS: Record<string, [string, string]> = { chua_ket_noi: ["Chưa kết nối", ""], da_ket_noi: ["Đã kết nối (mô phỏng)", "bg-primary/10 text-primary border-primary/20"], loi: ["Lỗi kết nối", "bg-destructive/10 text-destructive border-destructive/20"] };
-  return <div className="space-y-4"><DemoNote>Các kết nối dưới đây là mô phỏng. Kiến trúc dữ liệu tập trung cho phép thay lớp dữ liệu giả lập bằng API hoặc cơ sở dữ liệu thật ở giai đoạn sau. Không đồng bộ thông tin bệnh án hay dữ liệu cá nhân của người bệnh.</DemoNote>
+  return <div className="space-y-4"><DemoNote>Các kết nối dưới đây là mô phỏng. Dữ liệu nghiệp vụ của KPI 360 đã lưu trên Lovable Cloud; việc đồng bộ với hệ thống ngoài chưa được kết nối. Không đồng bộ thông tin bệnh án hay dữ liệu cá nhân của người bệnh.</DemoNote>
     <div className="grid gap-4 md:grid-cols-2">{db.config.integrations.map((it) => <Panel key={it.id} title={it.name} desc={it.desc} actions={<Pill cls={IS[it.status]?.[1] || undefined}>{IS[it.status]?.[0]}</Pill>}>
       <p className="mb-3 text-xs text-muted-foreground">Đồng bộ gần nhất: {it.last ? fmtDate(it.last) : "chưa thực hiện"}</p>
       <div className="flex gap-2"><Button size="sm" variant="outline" disabled={!ok} onClick={() => toast.promise(new Promise<void>((res) => setTimeout(res, 900)).then(() => update((d) => { const x = d.config.integrations.find((y) => y.id === it.id); if (x) { x.status = "da_ket_noi"; x.last = nowStamp(); } audit(d, "Kiểm tra kết nối tích hợp", it.name); })), { loading: "Đang kiểm tra kết nối...", success: "Kết nối mô phỏng thành công", error: "Không kết nối được" })}><PlugZap />Kiểm tra kết nối</Button>
         <Button size="sm" variant="outline" disabled={!ok || it.status !== "da_ket_noi"} onClick={() => { update((d) => { const x = d.config.integrations.find((y) => y.id === it.id); if (x) x.status = "chua_ket_noi"; audit(d, "Ngắt kết nối tích hợp", it.name); }); toast.info("Đã ngắt kết nối"); }}>Ngắt kết nối</Button></div></Panel>)}</div>
-    <Panel title="Dữ liệu trình diễn"><p className="mb-3 text-sm text-muted-foreground">Dữ liệu được lưu trong trình duyệt và giữ nguyên sau khi tải lại trang. {db.staff.length} cán bộ · {db.units.length} đơn vị · {db.assignments.length} lượt giao nhiệm vụ · {db.evals.length} phiếu đánh giá.</p><Button size="sm" variant="outline" onClick={() => askConfirm({ title: "Khôi phục dữ liệu demo ban đầu?", desc: "Toàn bộ thay đổi trong bản trình diễn sẽ bị xóa.", danger: true, okText: "Khôi phục", onOk: () => { resetDemo(); toast.success("Đã khôi phục dữ liệu demo ban đầu"); } })}><RotateCcw />Khôi phục dữ liệu demo</Button></Panel></div>;
+    <Panel title="Dữ liệu hệ thống"><p className="text-sm text-muted-foreground">Dữ liệu được lưu trên Lovable Cloud, dùng chung cho mọi tài khoản và giữ nguyên giữa các lần đăng nhập. {db.staff.length} cán bộ · {db.units.length} đơn vị · {db.assignments.length} lượt giao nhiệm vụ · {db.evals.length} phiếu đánh giá.</p></Panel></div>;
 }
 
 export const ADMIN: Record<string, ComponentType> = {

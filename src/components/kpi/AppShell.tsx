@@ -1,6 +1,6 @@
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { Bell, CheckCheck, ChevronRight, CircleHelp, Database, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, RotateCcw, Search, User } from "lucide-react";
+import { Bell, CheckCheck, ChevronRight, CircleHelp, Database, Eye, KeyRound, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Search, User } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { resetDemo, update, useDb, useIx, useMe } from "@/lib/kpi/store";
+import { update, useDb, useIx, useMe } from "@/lib/kpi/store";
+import { loadCloud, signOut, useCloud } from "@/lib/kpi/cloud";
+import { supabase } from "@/integrations/supabase/client";
+import { CloudGate, Spinner } from "./AuthGate";
 import { ALL_ITEMS, MENU, allowed, findItem, groupOf, noticesFor, pendingCounts } from "@/lib/kpi/menu";
 import { ROLES, roleName, unitName } from "@/lib/kpi/roles";
 import { fmtDate, initials, match } from "@/lib/kpi/format";
@@ -138,26 +141,31 @@ function NoticeBell() {
 function PasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [v, setV] = useState({ old: "", a: "", b: "" });
   const [err, setErr] = useState<Record<string, string>>({});
-  const save = () => {
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
     const e: Record<string, string> = {};
     if (!v.old) e["old"] = "Nhập mật khẩu hiện tại";
     if (v.a.length < 8) e["a"] = "Mật khẩu mới tối thiểu 8 ký tự";
     if (v.a !== v.b) e["b"] = "Mật khẩu nhập lại không khớp";
     setErr(e);
     if (Object.keys(e).length) return;
-    toast.success("Đã đổi mật khẩu (mô phỏng – chưa kết nối máy chủ xác thực)");
+    setBusy(true);
+    const { error } = await supabase.auth.updateUser({ password: v.a, current_password: v.old });
+    setBusy(false);
+    if (error) return setErr({ old: /current|invalid|credential/i.test(error.message) ? "Mật khẩu hiện tại không đúng" : "Không đổi được mật khẩu. Hãy chọn mật khẩu khác." });
+    toast.success("Đã đổi mật khẩu");
     setV({ old: "", a: "", b: "" }); onClose();
   };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
-        <DialogHeader><DialogTitle>Đổi mật khẩu</DialogTitle><DialogDescription>Bản trình diễn không lưu mật khẩu.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Đổi mật khẩu</DialogTitle><DialogDescription>Mật khẩu mới có hiệu lực ngay cho lần đăng nhập sau.</DialogDescription></DialogHeader>
         <div className="space-y-3">
           <Field label="Mật khẩu hiện tại" required error={err["old"]}><Input type="password" value={v.old} onChange={(e) => setV({ ...v, old: e.target.value })} /></Field>
           <Field label="Mật khẩu mới" required error={err["a"]}><Input type="password" value={v.a} onChange={(e) => setV({ ...v, a: e.target.value })} /></Field>
           <Field label="Nhập lại mật khẩu mới" required error={err["b"]}><Input type="password" value={v.b} onChange={(e) => setV({ ...v, b: e.target.value })} /></Field>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={save}>Lưu thay đổi</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={() => void save()} disabled={busy}>{busy ? "Đang lưu..." : "Lưu thay đổi"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -209,11 +217,15 @@ function Shell({ children }: { children: ReactNode }) {
   const collapsed = db.ui.collapsed;
   const item = findItem(pathname);
   const crumbs = pathname.startsWith("/can-bo/") ? ["Danh mục", "Danh mục cán bộ", "Hồ sơ cán bộ"] : item ? [groupOf(item.path), item.label] : ["Tổng quan"];
+  const cloud = useCloud();
+  const canSwitch = cloud.role === "qt_he_thong";
   const setRole = (r: string) => {
-    update((d) => { d.ui.role = r as RoleKey; });
-    const cur = findItem(pathname);
-    if (cur && !allowed(cur, r as RoleKey)) go("/");
-    toast.info(`Đang trình diễn vai trò: ${roleName(r as RoleKey)}`);
+    void loadCloud(r as RoleKey).then((res) => {
+      if (!res.ok) return void toast.error(res.error);
+      const cur = findItem(pathname);
+      if (cur && !allowed(cur, r as RoleKey)) go("/");
+      toast.info(r === cloud.role ? "Đã trở về vai trò của bạn" : `Đang xem thử vai trò: ${roleName(r as RoleKey)} – chỉ xem, không ghi dữ liệu`);
+    }).catch(() => toast.error("Không tải được dữ liệu của vai trò này"));
   };
   return (
     <div className="flex min-h-screen bg-background text-foreground">
@@ -242,7 +254,7 @@ function Shell({ children }: { children: ReactNode }) {
             </div>
             <GlobalSearch />
             <div className="hidden items-center gap-2 sm:flex">
-              <Sel value={db.ui.role} onChange={setRole} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} className="w-48" label="Vai trò người dùng" />
+              {canSwitch ? <Sel value={db.ui.role} onChange={setRole} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} className="w-48" label="Xem thử vai trò" /> : null}
               <Sel value={db.ui.periodId} onChange={(v) => update((d) => { d.ui.periodId = v; })} options={db.periods.map((p) => ({ v: p.id, l: p.name }))} className="w-44" label="Kỳ đánh giá" />
             </div>
             <NoticeBell />
@@ -259,20 +271,20 @@ function Shell({ children }: { children: ReactNode }) {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => openStaff(meS.id)}><User />Thông tin cá nhân</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setPw(true)}><KeyRound />Đổi mật khẩu</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => askConfirm({ title: "Khôi phục dữ liệu demo ban đầu?", desc: "Toàn bộ thay đổi bạn đã thực hiện trong bản trình diễn sẽ bị xóa.", okText: "Khôi phục", danger: true, onOk: () => { resetDemo(); toast.success("Đã khôi phục dữ liệu demo ban đầu"); } })}><RotateCcw />Khôi phục dữ liệu demo</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => toast.info("Bản trình diễn không yêu cầu đăng nhập. Hãy dùng bộ chọn vai trò để đổi người dùng.")}><LogOut />Đăng xuất</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => void signOut()}><LogOut />Đăng xuất</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
           <div className="flex items-center gap-2 border-t px-3 py-1.5 sm:hidden">
-            <Sel value={db.ui.role} onChange={setRole} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} className="min-w-0 flex-1" label="Vai trò người dùng" />
+            {canSwitch ? <Sel value={db.ui.role} onChange={setRole} options={ROLES.map((r) => ({ v: r.key, l: r.name }))} className="min-w-0 flex-1" label="Xem thử vai trò" /> : null}
             <Sel value={db.ui.periodId} onChange={(v) => update((d) => { d.ui.periodId = v; })} options={db.periods.map((p) => ({ v: p.id, l: p.name }))} className="min-w-0 flex-1" label="Kỳ đánh giá" />
           </div>
         </header>
+        {cloud.readOnly ? <div role="status" className="flex flex-wrap items-center gap-2 border-b border-warning/30 bg-warning/10 px-4 py-1.5 text-xs text-foreground"><Eye className="h-3.5 w-3.5 text-warning" /><span>Đang xem thử vai trò <b>{roleName(db.ui.role)}</b> với hồ sơ {meS.name}. Chế độ chỉ xem – mọi thao tác không được ghi vào dữ liệu.</span><button type="button" className="cursor-pointer font-medium text-primary hover:underline" onClick={() => setRole("qt_he_thong")}>Trở về vai trò của tôi</button></div> : null}
         <main className="min-w-0 flex-1 p-3 md:p-5">{children}</main>
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t bg-card px-4 py-2 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5"><Database className="h-3.5 w-3.5 text-warning" />Dữ liệu mô phỏng – ngày làm việc giả lập 24/12/2026. Quy chế, trọng số minh họa chưa được cơ quan có thẩm quyền phê duyệt.</span>
+          <span className="inline-flex items-center gap-1.5"><Database className="h-3.5 w-3.5 text-warning" />Dữ liệu lưu trên Lovable Cloud{cloud.saving ? " · đang lưu..." : ""} – dữ liệu mẫu, ngày làm việc giả lập 24/12/2026. Quy chế, trọng số minh họa chưa được cơ quan có thẩm quyền phê duyệt.</span>
           <span>KPI 360 · Căn cứ NĐ 335/2025/NĐ-CP và NĐ 233/2026/NĐ-CP</span>
         </footer>
       </div>
@@ -284,15 +296,9 @@ function Shell({ children }: { children: ReactNode }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useHydrated();
-  if (!hydrated) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background" role="status" aria-live="polite">
-        <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
-          <span className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          Đang tải dữ liệu KPI 360...
-        </div>
-      </div>
-    );
-  }
-  return <Shell>{children}</Shell>;
+  const { pathname } = useLocation();
+  // Trang đặt lại mật khẩu mở từ email, không nằm sau cổng đăng nhập.
+  if (pathname === "/reset-password") return <>{children}</>;
+  if (!hydrated) return <Spinner text="Đang tải dữ liệu KPI 360..." />;
+  return <CloudGate><Shell>{children}</Shell></CloudGate>;
 }

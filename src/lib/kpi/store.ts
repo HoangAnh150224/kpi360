@@ -4,6 +4,8 @@ import type { Db, Notice, RoleKey, Staff } from "./types";
 import { SEED_VERSION, seedDb } from "./seed";
 import { buildIx, type Ix } from "./calc";
 import { nowStamp, uid } from "./format";
+import { diffDb, type Change } from "./sync";
+import { toast } from "sonner";
 
 const KEY = "kpi360:db";
 let state: Db | null = null;
@@ -35,12 +37,28 @@ function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners
 export function useDb(): Db { return useSyncExternalStore(subscribe, getDb); }
 export function useIx(): Ix { const db = useDb(); return useMemo(() => buildIx(db), [db]); }
 
+/** Lớp lưu trữ từ xa (Lovable Cloud). Khi chưa kết nối, dữ liệu nằm trong trình duyệt (kiểm thử). */
+export interface Remote { readOnly: boolean; commit: (changes: Change[]) => void; saveUi: (ui: Db["ui"]) => void }
+let remote: Remote | null = null;
+export function connect(db: Db, r: Remote): void { state = db; remote = r; listeners.forEach((l) => l()); }
+export function disconnect(): void { remote = null; state = null; }
+export const isCloud = (): boolean => remote !== null;
+
 export function update(fn: (d: Draft<Db>) => void): void {
-  state = produce(getDb(), fn);
-  persist();
+  const prev = getDb();
+  const next = produce(prev, fn);
+  if (next === prev) return;
+  if (remote) {
+    const changes = diffDb(prev, next);
+    if (changes.length && remote.readOnly) { toast.warning("Đang xem thử vai trò khác – thao tác này không được ghi vào dữ liệu"); return; }
+    state = next;
+    if (next.ui !== prev.ui) remote.saveUi(next.ui);
+    if (changes.length) remote.commit(changes);
+  } else { state = next; persist(); }
   listeners.forEach((l) => l());
 }
 export function resetDemo(): void {
+  if (remote) return;
   const keep = getDb().ui;
   state = { ...seedDb(), ui: { ...keep, periodId: "M12" } };
   persist();

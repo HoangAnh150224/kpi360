@@ -85,7 +85,7 @@ export const MENU: { title: string; items: MenuItem[] }[] = [
     { path: "/danh-muc/muc-xep-loai", label: "Danh mục mức xếp loại", icon: Award, roles: CAT, desc: "Mức xếp loại chất lượng và khoảng điểm" },
   ] },
   { title: "Quản trị hệ thống", items: [
-    { path: "/quan-tri/tai-khoan", label: "Quản lý tài khoản", icon: KeyRound, roles: ADM2, desc: "Tài khoản người dùng (giả lập)" },
+    { path: "/quan-tri/tai-khoan", label: "Quản lý tài khoản", icon: KeyRound, roles: ADM2, desc: "Cấp, khóa tài khoản đăng nhập và vai trò" },
     { path: "/quan-tri/phan-quyen", label: "Quản lý phân quyền", icon: ShieldCheck, roles: ADM, desc: "Ma trận vai trò – quyền nghiệp vụ" },
     { path: "/quan-tri/quy-che", label: "Cấu hình quy chế đánh giá", icon: ScrollText, roles: ADM, desc: "Quản lý quy chế theo phiên bản và thời gian hiệu lực", guide: "quantri" },
     { path: "/quan-tri/cong-thuc", label: "Cấu hình công thức tính KPI", icon: Sigma, roles: ADM, desc: "Công thức theo từng đối tượng và mô phỏng tính điểm", guide: "quantri" },
