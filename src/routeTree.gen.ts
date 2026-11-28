@@ -10,33 +10,53 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as GroupSlugRouteImport } from './routes/$group.$slug'
+import { Route as CanBoIdRouteImport } from './routes/can-bo.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GroupSlugRoute = GroupSlugRouteImport.update({
+  id: '/$group/$slug',
+  path: '/$group/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CanBoIdRoute = CanBoIdRouteImport.update({
+  id: '/can-bo/$id',
+  path: '/can-bo/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$group/$slug': typeof GroupSlugRoute
+  '/can-bo/$id': typeof CanBoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/$group/$slug': typeof GroupSlugRoute
+  '/can-bo/$id': typeof CanBoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$group/$slug': typeof GroupSlugRoute
+  '/can-bo/$id': typeof CanBoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/$group/$slug' | '/can-bo/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/$group/$slug' | '/can-bo/$id'
+  id: '__root__' | '/' | '/$group/$slug' | '/can-bo/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  GroupSlugRoute: typeof GroupSlugRoute
+  CanBoIdRoute: typeof CanBoIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +68,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$group/$slug': {
+      id: '/$group/$slug'
+      path: '/$group/$slug'
+      fullPath: '/$group/$slug'
+      preLoaderRoute: typeof GroupSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/can-bo/$id': {
+      id: '/can-bo/$id'
+      path: '/can-bo/$id'
+      fullPath: '/can-bo/$id'
+      preLoaderRoute: typeof CanBoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  GroupSlugRoute: GroupSlugRoute,
+  CanBoIdRoute: CanBoIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

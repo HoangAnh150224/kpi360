@@ -1,23 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Dashboard } from "@/components/kpi/screens/Dashboard";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "Dashboard báo cáo KPI – KPI 360" },
+      { name: "description", content: "Dashboard báo cáo đánh giá KPI công chức, viên chức và tổ chức ngành Y tế: điểm KPI, tiến độ nhiệm vụ, quy trình đánh giá và xếp loại." },
+      { property: "og:title", content: "Dashboard báo cáo KPI – KPI 360" },
+      { property: "og:description", content: "Theo dõi, phân tích kết quả đánh giá KPI theo đơn vị, phòng khoa và cá nhân." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: Dashboard,
 });
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}

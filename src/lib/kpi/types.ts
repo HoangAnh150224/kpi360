@@ -63,7 +63,7 @@ export interface Score {
 export interface Evaluation {
   id: string; staffId: string; month: number; self: number[] | null; mgr: number[] | null;
   mgmt: { d: number; e: number; f: number }; status: EvalStatus; strengths: string; weaknesses: string;
-  explain: string; plan: string; mgrNote: string; adjustReason: string; frozen: Score | null; log: HistoryItem[];
+  explain: string; plan: string; mgrNote: string; adjustReason: string; frozen: Score | null; log: HistoryItem[]; cNotes?: string[];
 }
 export interface YearRank {
   staffId: string; pSelf: RankKey | null; pGroup: RankKey | null; pHr: RankKey | null; party: string;

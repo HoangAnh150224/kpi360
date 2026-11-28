@@ -119,12 +119,12 @@ export function confirmResult(id: string, c: ConfirmInput): void {
   });
 }
 
-export interface SelfInput { self: number[]; mgmt: { d: number; e: number; f: number }; strengths: string; weaknesses: string; explain: string; plan: string }
+export interface SelfInput { self: number[]; mgmt: { d: number; e: number; f: number }; strengths: string; weaknesses: string; explain: string; plan: string; cNotes: string[] }
 export function saveSelf(staffId: string, month: number, v: SelfInput, submit: boolean): void {
   update((d) => {
     let e = d.evals.find((x) => x.id === `${staffId}-${month}`);
     if (!e) { e = { id: `${staffId}-${month}`, staffId, month, self: null, mgr: null, mgmt: { d: 100, e: 100, f: 100 }, status: "chua", strengths: "", weaknesses: "", explain: "", plan: "", mgrNote: "", adjustReason: "", frozen: null, log: [] }; d.evals.push(e); }
-    e.self = v.self; e.mgmt = v.mgmt; e.strengths = v.strengths; e.weaknesses = v.weaknesses; e.explain = v.explain; e.plan = v.plan;
+    e.self = v.self; e.mgmt = v.mgmt; e.strengths = v.strengths; e.weaknesses = v.weaknesses; e.explain = v.explain; e.plan = v.plan; e.cNotes = v.cNotes;
     e.status = submit ? "cho_ld" : "nhap"; e.mgr = null;
     log(e, who(d), submit ? "Gửi phiếu tự đánh giá" : "Lưu nháp phiếu tự đánh giá");
     audit(d, submit ? "Gửi phiếu tự đánh giá" : "Lưu nháp phiếu tự đánh giá", monthName(month));
