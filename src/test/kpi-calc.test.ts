@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandOf, buildIx, excellentCap, periodScore, ratios, taskScore } from "@/lib/kpi/calc";
+import { bandOf, binIndex, buildIx, scoreBins, excellentCap, periodScore, ratios, taskScore } from "@/lib/kpi/calc";
 import { seedDb } from "@/lib/kpi/seed";
 import type { Assignment } from "@/lib/kpi/types";
 
@@ -77,5 +77,14 @@ describe("Dữ liệu mô phỏng", () => {
   it("tổng điểm không vượt 100, điểm chung không vượt 30, điểm nhiệm vụ không vượt 70", () => {
     const ix = buildIx(db);
     for (const m of ix.metrics.values()) { expect(m.general).toBeLessThanOrEqual(30); expect(m.task).toBeLessThanOrEqual(70); expect(m.total).toBeLessThanOrEqual(100); }
+  });
+  it("phân bố điểm: mỗi cán bộ có điểm rơi đúng một khoảng, tổng các khoảng bằng số cán bộ", () => {
+    const bins = scoreBins([12, 49.99, 50, 54.99, 89.99, 90, 100]);
+    expect(bins.reduce((a, b) => a + b.n, 0)).toBe(7);
+    expect(bins[0]!.n).toBe(2);
+    expect(bins[1]!.n).toBe(2);
+    expect(bins[binIndex(89.99)]!.label).toBe("85–90");
+    expect(bins[binIndex(100)]!.label).toBe("95–100");
+    expect(bins[bins.length - 1]!.n).toBe(1);
   });
 });

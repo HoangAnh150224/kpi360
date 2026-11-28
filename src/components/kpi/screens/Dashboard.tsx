@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Bar as RBar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
-import { AlarmClock, AlertTriangle, Building2, CheckCircle2, ChevronRight, ClipboardList, FileSpreadsheet, FileText, Filter, Gauge, Printer, RotateCcw, Timer, Users, UserCheck } from "lucide-react";
+import { Bar as RBar, BarChart, CartesianGrid, Cell, ComposedChart, ReferenceArea, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, Tooltip, XAxis, YAxis } from "recharts";
+import { AlarmClock, AlertTriangle, Building2, CheckCircle2, ChevronRight, ClipboardList, FileSpreadsheet, FileText, Filter, Gauge, Printer, RotateCcw, SlidersHorizontal, Timer, Users, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,7 @@ import { update, useDb, useIx } from "@/lib/kpi/store";
 import { openStaff, openTask } from "@/lib/kpi/ui";
 import { A_STATUS, BAND_LABEL, E_STATUS, O_STATUS, RANK, RANK_KEYS, R_STATUS, SOURCE, decreeName, roleName, scopeStaff, unitName } from "@/lib/kpi/roles";
 import { avg, fmt, fmtDate, match, pct, sum, daysDiff, DEMO_TODAY } from "@/lib/kpi/format";
-import { bandOf, isCounted, isDueSoon, isOverdue, periodScore, type PScore } from "@/lib/kpi/calc";
+import { bandOf, binIndex, scoreBins, isCounted, isDueSoon, isOverdue, periodScore, type PScore } from "@/lib/kpi/calc";
 import { ALL_MONTHS, EVAL_ORDER, capStats, conditions, monthName, openMonth, periodOf, remind, yearAvg } from "@/lib/kpi/actions";
 import { decreeOf, evalDoc, titleName } from "@/lib/kpi/docs";
 import { pdfDoc } from "@/lib/kpi/export";
@@ -19,13 +19,25 @@ import { allowed, findItem } from "@/lib/kpi/menu";
 import type { Assignment, PeriodType, RankKey, Staff } from "@/lib/kpi/types";
 import { AX, C, Chart, LG, TT, short } from "../charts";
 import { DataTable, runExport, type Col } from "../DataTable";
-import { DemoNote, Empty, PageHeader, Panel, Pill, RankPill, ScoreText, Sel, Stat, StatusPill } from "../common";
+import { Bar, DemoNote, Empty, PageHeader, Panel, Pill, RankPill, ScoreText, Sel, Stat, StatusPill } from "../common";
 import { useGo } from "../nav";
 
-interface F { mgmt: string; org: string; unit: string; kind: string; tgroup: string; pos: string; band: string; status: string; q: string }
-const F0: F = { mgmt: "all", org: "all", unit: "all", kind: "all", tgroup: "all", pos: "all", band: "all", status: "all", q: "" };
+interface F { mgr: string; mgmt: string; org: string; unit: string; kind: string; tgroup: string; pos: string; band: string; status: string; q: string }
+const F0: F = { mgr: "all", mgmt: "all", org: "all", unit: "all", kind: "all", tgroup: "all", pos: "all", band: "all", status: "all", q: "" };
 interface Row { s: Staff; cur: PScore; prev: PScore | null; band: RankKey | null; final: RankKey | null; rstatus: string }
-type Detail = { title: string; staff?: Row[]; tasks?: Assignment[] } | null;
+interface GRow { id: string; full: string; n: number; has: boolean; diem: number; diff: number | null; tasks: number; doneRate: number | null; c: number; overdue: number; evalRate: number }
+type Detail = { title: string; staff?: Row[]; tasks?: Assignment[]; units?: GRow[] } | null;
+type ViewKey = "all" | "cao" | "chuy" | "giam" | "chua";
+const VIEWS: { k: ViewKey; l: string; fn: (r: Row) => boolean }[] = [
+  { k: "all", l: "Tất cả", fn: () => true },
+  { k: "cao", l: "Từ 90 điểm", fn: (r) => r.cur.total != null && r.cur.total >= 90 },
+  { k: "chuy", l: "Cần chú ý", fn: (r) => (r.cur.total != null && r.cur.total < 70) || r.cur.nOverdue > 0 },
+  { k: "giam", l: "Giảm điểm", fn: (r) => r.cur.total != null && r.prev?.total != null && r.cur.total < r.prev.total },
+  { k: "chua", l: "Chưa có kết quả", fn: (r) => r.cur.total == null },
+];
+function Seg<T extends string>({ value, onChange, items, label }: { value: T; onChange: (v: T) => void; items: [T, string][]; label: string }) {
+  return <div role="group" aria-label={label} className="inline-flex flex-wrap rounded-md border bg-muted p-0.5">{items.map(([v, l]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} className={cn("cursor-pointer whitespace-nowrap rounded px-2 py-1 text-xs font-medium", value === v ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground")}>{l}</button>)}</div>;
+}
 const PT: [PeriodType, string][] = [["thang", "Tháng"], ["quy", "Quý"], ["6thang", "6 tháng"], ["nam", "Năm"]];
 const STATUS_KEYS = ["hoan_thanh", "dang_thuc_hien", "qua_han", "chua_thuc_hien"] as const;
 
@@ -37,6 +49,9 @@ export function Dashboard() {
   const [dPer, setDPer] = useState<{ type: PeriodType; id: string } | null>(null);
   const [tab, setTab] = useState("tq");
   const [detail, setDetail] = useState<Detail>(null);
+  const [tm, setTm] = useState<"diem" | "tyle" | "quahan">("diem");
+  const [sev, setSev] = useState<"all" | "danger" | "warning" | "info">("all");
+  const [view, setView] = useState<ViewKey>("all");
   const role = db.ui.role;
   const curPer = dPer ?? { type: per.type, id: per.id };
   const scope = useMemo(() => scopeStaff(db), [db]);
@@ -47,7 +62,7 @@ export function Dashboard() {
   const base = useMemo(() => scope.filter((s) =>
     (f.mgmt === "all" || (f.mgmt === "so" ? ["so", "bv", "cdc"].includes(s.orgId) : ["xa", "tyt"].includes(s.orgId))) &&
     (f.org === "all" || s.orgId === f.org) && (f.unit === "all" || s.unitId === f.unit) && (f.kind === "all" || f.kind === "org" || s.kind === f.kind) &&
-    (f.tgroup === "all" || s.taskGroup === f.tgroup) && (f.pos === "all" || s.position === f.pos) && match(`${s.name} ${s.code}`, f.q)), [scope, f]);
+    (f.mgr === "all" || (f.mgr === "ql") === s.isManager) && (f.tgroup === "all" || s.taskGroup === f.tgroup) && (f.pos === "all" || s.position === f.pos) && match(`${s.name} ${s.code}`, f.q)), [scope, f]);
 
   const rows = useMemo<Row[]>(() => base.map((s) => {
     const cur = periodScore(ix, s.id, per.months);
@@ -81,25 +96,33 @@ export function Dashboard() {
     return { cur, prev, pending, series, units: new Set(rows.map((r) => r.s.unitId)).size };
   }, [rows, prevPer, db.evals, db.assignments, ids, per, tasks, ix]);
 
-  const groups = useMemo(() => {
+  const mkGroups = (key: (s: Staff) => string, label: (id: string) => string) => {
     const map = new Map<string, Row[]>();
-    for (const r of rows) map.set(keyOf(r.s), [...(map.get(keyOf(r.s)) ?? []), r]);
+    for (const r of rows) map.set(key(r.s), [...(map.get(key(r.s)) ?? []), r]);
     return [...map.entries()].map(([id, list]) => {
       const tot = list.map((x) => x.cur.total).filter((v): v is number => v != null);
       const tk = tasks.filter((a) => list.some((x) => x.s.id === a.staffId));
       const m = (g: (x: PScore) => number | null) => avg(list.map((x) => g(x.cur)).filter((v): v is number => v != null)) ?? 0;
       const st = Object.fromEntries(EVAL_ORDER.map((s) => [s, 0])) as Record<string, number>;
       for (const x of list) st[x.cur.status] = (st[x.cur.status] ?? 0) + 1;
+      const pv = list.map((x) => x.prev?.total).filter((v): v is number => v != null);
+      const nT = sum(list.map((x) => x.cur.n));
+      const r1 = (v: number) => Math.round(v * 10) / 10;
       return {
-        id, name: short(nameOf(id), 16), full: nameOf(id), n: list.length, diem: tot.length ? Math.round((sum(tot) / tot.length) * 10) / 10 : 0,
+        ...st, has: tot.length > 0, tasks: nT, overdue: sum(list.map((x) => x.cur.nOverdue)), doneRate: nT ? r1((sum(list.map((x) => x.cur.nDone)) / nT) * 100) : null,
+        evalRate: r1((tot.length / list.length) * 100), diff: tot.length && pv.length ? r1(sum(tot) / tot.length - sum(pv) / pv.length) : null,
+        id, name: short(label(id), 16), full: label(id), n: list.length, diem: tot.length ? Math.round((sum(tot) / tot.length) * 10) / 10 : 0,
         chung: Math.round(m((x) => x.general) * 10) / 10, nv: Math.round(m((x) => x.task) * 10) / 10, a: Math.round(m((x) => x.a) * 1000) / 10, b: Math.round(m((x) => x.b) * 1000) / 10, c: Math.round(m((x) => x.c) * 1000) / 10,
         hoan_thanh: tk.filter((a) => a.status === "hoan_thanh").length, qua_han: tk.filter((a) => a.status !== "hoan_thanh" && isOverdue(a)).length,
-        dang_thuc_hien: tk.filter((a) => ["dang_thuc_hien", "cho_xac_nhan", "yeu_cau_bo_sung"].includes(a.status) && !isOverdue(a)).length, chua_thuc_hien: tk.filter((a) => a.status === "da_giao" && !isOverdue(a)).length, ...st,
+        dang_thuc_hien: tk.filter((a) => ["dang_thuc_hien", "cho_xac_nhan", "yeu_cau_bo_sung"].includes(a.status) && !isOverdue(a)).length, chua_thuc_hien: tk.filter((a) => a.status === "da_giao" && !isOverdue(a)).length,
       };
-    }).sort((x, y) => y.diem - x.diem).slice(0, level === "staff" ? 18 : 30);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, tasks, level]);
+    }).sort((x, y) => y.diem - x.diem);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => mkGroups(keyOf, nameOf).slice(0, level === "staff" ? 18 : 30), [rows, tasks, level]);
 
+  const scored = rows.map((r) => r.cur.total).filter((v): v is number => v != null);
+  const bins = scoreBins(scored);
   const dist = RANK_KEYS.map((b) => ({ key: b, name: BAND_LABEL[b], value: rows.filter((r) => r.band === b).length }));
   const src = (["chung", "dot_xuat", "tu_dang_ky"] as const).map((s, i) => ({ name: SOURCE[s] ?? s, value: tasks.filter((a) => a.source === s).length, fill: C[i] }));
   const abc = [{ name: "Số lượng", v: (avg(rows.map((r) => r.cur.a).filter((v): v is number => v != null)) ?? 0) * 100 }, { name: "Chất lượng", v: (avg(rows.map((r) => r.cur.b).filter((v): v is number => v != null)) ?? 0) * 100 }, { name: "Tiến độ", v: (avg(rows.map((r) => r.cur.c).filter((v): v is number => v != null)) ?? 0) * 100 }].map((x) => ({ ...x, v: Math.round(x.v * 10) / 10 }));
@@ -155,6 +178,15 @@ export function Dashboard() {
     if (a.tasks?.length) return setDetail({ title: a.t, tasks: a.tasks });
     toast.info(a.n ? `Vai trò ${roleName(role)} không xử lý trực tiếp nội dung này.` : "Không có nội dung cần xử lý.");
   };
+  const sevN = (t: string) => alerts.filter((a) => a.tone === t && a.n > 0).length;
+  const shownAlerts = alerts.filter((a) => sev === "all" || a.tone === sev).sort((x, y) => Number(y.n > 0) - Number(x.n > 0));
+  const chips = ([
+    ["mgmt", f.mgmt === "so" ? "Sở Y tế" : "UBND xã An Bình"], ["kind", f.kind === "cc" ? "Công chức" : f.kind === "vc" ? "Viên chức" : "Tổ chức"],
+    ["mgr", f.mgr === "ql" ? "Lãnh đạo, quản lý" : "Không giữ chức vụ"], ["tgroup", f.tgroup], ["pos", f.pos],
+    ["band", BAND_LABEL[f.band as RankKey] ?? f.band], ["status", E_STATUS[f.status]?.name ?? f.status], ["q", `Tìm: “${f.q}”`],
+  ] as [keyof F, string][]).filter(([key]) => f[key] !== F0[key]);
+  const nActive = chips.length + (f.org !== "all" ? 1 : 0) + (f.unit !== "all" ? 1 : 0);
+  const dirty = dPer != null || (Object.keys(F0) as (keyof F)[]).some((x) => draft[x] !== f[x]);
   const apply = () => { setF(draft); if (dPer && dPer.id !== per.id) update((d) => { d.ui.periodId = dPer.id; }); setDPer(null); if (draft.kind === "org") setTab("tc"); toast.success("Đã áp dụng bộ lọc cho toàn bộ dashboard"); };
   const reset = () => { setDraft(F0); setF(F0); setDPer(null); toast.info("Đã đặt lại bộ lọc"); };
   const drill = (id: string) => { if (level === "org") { const n = { ...f, org: id, unit: "all" }; setF(n); setDraft(n); } else if (level === "unit") { const n = { ...f, unit: id }; setF(n); setDraft(n); } else openStaff(id); };
@@ -184,7 +216,19 @@ export function Dashboard() {
   ];
   const scopeLabel = f.unit !== "all" ? unitName(db, f.unit) : f.org !== "all" ? unitName(db, f.org) : orgs.length === 1 ? orgs[0]!.name : "Toàn ngành Y tế";
   const tdoc = { org: orgs.length === 1 ? orgs[0]!.name : "Sở Y tế", title: "Bảng tổng hợp kết quả đánh giá KPI", subtitle: `${per.name} – ${scopeLabel}` };
-  const exp = (kind: "xlsx" | "pdf" | "print") => { const ec = cols.filter((c) => !c.noExport); runExport(kind, tdoc, ec.map((c) => c.header), rows.map((r, i) => ec.map((c) => c.value(r, i)))); };
+  const tableRows = rows.filter(VIEWS.find((v) => v.k === view)?.fn ?? (() => true));
+  const ucols: Col<GRow>[] = [
+    { key: "u", header: level === "staff" ? "Cán bộ" : "Đơn vị", value: (g) => g.full, cell: (g) => <span className="whitespace-nowrap font-medium text-info">{g.full}</span> },
+    { key: "n", header: "Số cán bộ", value: (g) => g.n, align: "right" },
+    { key: "d", header: "Điểm KPI TB", value: (g) => (g.has ? g.diem : null), align: "right", cell: (g) => <span className="inline-flex items-center justify-end gap-2"><Bar value={g.diem} className="w-16" tone={g.diem >= 90 ? "bg-primary" : g.diem >= 70 ? "bg-info" : g.diem >= 50 ? "bg-warning" : "bg-destructive"} /><ScoreText v={g.has ? g.diem : null} /></span> },
+    { key: "p", header: "So với kỳ trước", value: (g) => g.diff, align: "right", cell: (g) => (g.diff == null ? "—" : <span className={g.diff >= 0 ? "text-primary" : "text-destructive"}>{g.diff >= 0 ? "+" : ""}{fmt(g.diff)}</span>) },
+    { key: "t", header: "NV được giao", value: (g) => g.tasks, align: "right" },
+    { key: "dr", header: "% hoàn thành NV", value: (g) => g.doneRate, align: "right", cell: (g) => (g.doneRate == null ? "—" : `${fmt(g.doneRate)}%`) },
+    { key: "c", header: "% tiến độ", value: (g) => g.c, align: "right", cell: (g) => `${fmt(g.c)}%` },
+    { key: "o", header: "NV quá hạn", value: (g) => g.overdue, align: "right", cell: (g) => <span className={g.overdue ? "font-semibold text-destructive" : ""}>{g.overdue}</span> },
+    { key: "e", header: "% đã đánh giá", value: (g) => g.evalRate, align: "right", cell: (g) => `${fmt(g.evalRate)}%` },
+  ];
+  const exp = (kind: "xlsx" | "pdf" | "print") => { const ec = cols.filter((c) => !c.noExport); runExport(kind, tdoc, ec.map((c) => c.header), tableRows.map((r, i) => ec.map((c) => c.value(r, i)))); };
   const inProg = per.months.some((m) => db.periods.find((p) => p.type === "thang" && p.months[0] === m)?.status !== "da_khoa" && m >= 11);
   const dl = (v: number | null | undefined, p: number | null | undefined, mul = 1) => (v != null && p != null ? (v - p) * mul : null);
   const open = (title: string, fn: (r: Row) => boolean) => setDetail({ title, staff: rows.filter(fn) });
@@ -194,7 +238,8 @@ export function Dashboard() {
       <PageHeader title="Dashboard báo cáo đánh giá KPI" desc={`${scopeLabel} · ${per.name} · phạm vi dữ liệu theo vai trò “${roleName(role)}”`} guide="dashboard"
         actions={<><Button variant="outline" size="sm" className="bg-card" onClick={() => exp("xlsx")}><FileSpreadsheet />Xuất Excel</Button><Button variant="outline" size="sm" className="bg-card" onClick={() => exp("pdf")}><FileText />Xuất PDF</Button><Button variant="outline" size="sm" className="bg-card" onClick={() => exp("print")}><Printer />In báo cáo</Button></>} />
 
-      <Panel bodyClass="p-3">
+      <Panel bodyClass="p-3" title={<span className="flex items-center gap-1.5"><SlidersHorizontal className="h-4 w-4 text-primary" />Bộ lọc báo cáo{nActive ? <Pill cls="border-primary/30 bg-primary/10 text-primary">{nActive} đang áp dụng</Pill> : null}</span>}
+        actions={<><Input value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} onKeyDown={(e) => e.key === "Enter" && apply()} placeholder="Tìm nhanh cán bộ..." aria-label="Tìm nhanh cán bộ" className="h-8 w-44 bg-card text-xs" /><Button variant="outline" size="sm" className="bg-card" onClick={reset}><RotateCcw />Đặt lại</Button><Button size="sm" onClick={apply}><Filter />Áp dụng bộ lọc</Button></>}>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-6">
           <Sel label="Năm đánh giá" value="2026" onChange={() => {}} options={[{ v: "2026", l: "Năm 2026" }]} />
           <Sel label="Loại kỳ" value={curPer.type} onChange={(v) => { const list = db.periods.filter((p) => p.type === v); const pick = v === "thang" ? list.find((p) => p.months[0] === openMonth(db)) : list[list.length - 1]; setDPer({ type: v as PeriodType, id: pick?.id ?? list[0]!.id }); }} options={PT.map((p) => ({ v: p[0], l: `Loại kỳ: ${p[1]}` }))} />
@@ -207,29 +252,29 @@ export function Dashboard() {
           <Sel label="Vị trí việc làm" value={draft.pos} onChange={(v) => setDraft({ ...draft, pos: v })} options={[{ v: "all", l: "Vị trí việc làm: Tất cả" }, ...db.config.positions.map((g) => ({ v: g.name, l: g.name }))]} />
           <Sel label="Mức điểm" value={draft.band} onChange={(v) => setDraft({ ...draft, band: v })} options={[{ v: "all", l: "Mức điểm: Tất cả" }, ...RANK_KEYS.map((b) => ({ v: b, l: BAND_LABEL[b] }))]} />
           <Sel label="Trạng thái đánh giá" value={draft.status} onChange={(v) => setDraft({ ...draft, status: v })} options={[{ v: "all", l: "Trạng thái: Tất cả" }, ...EVAL_ORDER.map((s) => ({ v: s, l: E_STATUS[s]?.name ?? s }))]} />
-          <Input value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} onKeyDown={(e) => e.key === "Enter" && apply()} placeholder="Tìm nhanh cán bộ..." aria-label="Tìm nhanh cán bộ" className="h-8 bg-card text-xs" />
+          <Sel label="Nhóm cán bộ" value={draft.mgr} onChange={(v) => setDraft({ ...draft, mgr: v })} options={[{ v: "all", l: "Nhóm cán bộ: Tất cả" }, { v: "ql", l: "Lãnh đạo, quản lý" }, { v: "cn", l: "Không giữ chức vụ" }]} />
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <nav aria-label="Phạm vi" className="flex flex-wrap items-center gap-1 text-xs">
             <button type="button" className={cn("cursor-pointer rounded px-1.5 py-0.5 hover:bg-accent", f.org === "all" && "font-semibold text-primary")} onClick={() => setBoth({ org: "all", unit: "all", mgmt: "all" })}>{orgs.length === 1 ? orgs[0]!.name : "Toàn ngành"}</button>
             {f.org !== "all" && orgs.length > 1 ? <><ChevronRight className="h-3 w-3 text-muted-foreground" /><button type="button" className={cn("cursor-pointer rounded px-1.5 py-0.5 hover:bg-accent", f.unit === "all" && "font-semibold text-primary")} onClick={() => setBoth({ unit: "all" })}>{unitName(db, f.org)}</button></> : null}
             {f.unit !== "all" ? <><ChevronRight className="h-3 w-3 text-muted-foreground" /><span className="px-1.5 font-semibold text-primary">{unitName(db, f.unit)}</span></> : null}
-            {f.band !== "all" ? <Pill className="ml-2">{BAND_LABEL[f.band as RankKey]} <button type="button" aria-label="Bỏ lọc mức điểm" className="ml-1 cursor-pointer" onClick={() => setBoth({ band: "all" })}>×</button></Pill> : null}
+            {chips.map(([key, label]) => <Pill key={key} className="ml-1 gap-1">{label}<button type="button" aria-label={`Bỏ lọc ${label}`} className="cursor-pointer rounded-full hover:text-destructive" onClick={() => setBoth({ [key]: F0[key] })}><X className="h-3 w-3" /></button></Pill>)}
           </nav>
-          <div className="flex gap-2"><Button variant="outline" size="sm" className="bg-card" onClick={reset}><RotateCcw />Đặt lại</Button><Button size="sm" onClick={apply}><Filter />Áp dụng bộ lọc</Button></div>
+          {dirty ? <span className="text-xs font-medium text-warning">Có thay đổi chưa áp dụng</span> : <span className="text-xs text-muted-foreground">{rows.length} cán bộ · {k.units} đơn vị trong phạm vi lọc</span>}
         </div>
       </Panel>
 
       {inProg ? <DemoNote>Kỳ <b>{per.name}</b> đang thực hiện: điểm là <b>tạm tính</b>, chỉ gồm các phiếu đã gửi đánh giá và nhiệm vụ đã được xác nhận. Phân bố điểm KPI định kỳ không phải là kết quả xếp loại chất lượng chính thức cuối năm.</DemoNote> : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
-        <Stat label="Tổng số đơn vị" value={k.units} icon={Building2} tone="navy" sub="phòng, khoa, bộ phận" onClick={() => setDetail({ title: "Cán bộ theo đơn vị", staff: rows })} />
+        <Stat label="Tổng số đơn vị" value={k.units} icon={Building2} tone="navy" sub="phòng, khoa, bộ phận" onClick={() => setDetail({ title: "So sánh theo phòng, khoa, bộ phận", units: mkGroups((s) => s.unitId, (id) => unitName(db, id)) })} />
         <Stat label="Tổng số cán bộ" value={rows.length} icon={Users} tone="navy" sub={`${rows.filter((r) => r.s.kind === "cc").length} CC · ${rows.filter((r) => r.s.kind === "vc").length} VC`} onClick={() => setDetail({ title: "Danh sách cán bộ", staff: rows })} />
-        <Stat label="Điểm KPI trung bình" value={fmt(k.cur.avg)} icon={Gauge} delta={dl(k.cur.avg, k.prev?.avg)} sub="so với kỳ trước" spark={k.series.map((x) => x.avg ?? 0).filter((v) => v > 0)} onClick={() => open("Cán bộ đã có điểm KPI", (r) => r.cur.total != null)} />
-        <Stat label="Tỷ lệ hoàn thành NV" value={pct(k.cur.done)} icon={CheckCircle2} delta={dl(k.cur.done, k.prev?.done, 100)} deltaUnit=" đ.%" sub="kỳ trước" spark={k.series.map((x) => x.done)} onClick={() => setDetail({ title: "Nhiệm vụ chưa hoàn thành", tasks: tasks.filter((a) => a.status !== "hoan_thanh") })} />
-        <Stat label="Tỷ lệ đúng hạn" value={pct(k.cur.ontime)} icon={Timer} tone="info" delta={dl(k.cur.ontime, k.prev?.ontime, 100)} deltaUnit=" đ.%" sub="kỳ trước" spark={k.series.map((x) => x.cRate)} onClick={() => setDetail({ title: "Nhiệm vụ chậm tiến độ", tasks: tasks.filter((a) => isOverdue(a) || a.lates > 0) })} />
+        <Stat label="Điểm KPI trung bình" value={fmt(k.cur.avg)} progress={k.cur.avg} icon={Gauge} delta={dl(k.cur.avg, k.prev?.avg)} sub="so với kỳ trước" spark={k.series.map((x) => x.avg ?? 0).filter((v) => v > 0)} onClick={() => open("Cán bộ đã có điểm KPI", (r) => r.cur.total != null)} />
+        <Stat label="Tỷ lệ hoàn thành NV" value={pct(k.cur.done)} progress={k.cur.done == null ? null : k.cur.done * 100} icon={CheckCircle2} delta={dl(k.cur.done, k.prev?.done, 100)} deltaUnit=" đ.%" sub="kỳ trước" spark={k.series.map((x) => x.done)} onClick={() => setDetail({ title: "Nhiệm vụ chưa hoàn thành", tasks: tasks.filter((a) => a.status !== "hoan_thanh") })} />
+        <Stat label="Tỷ lệ đúng hạn" value={pct(k.cur.ontime)} progress={k.cur.ontime == null ? null : k.cur.ontime * 100} icon={Timer} tone="info" delta={dl(k.cur.ontime, k.prev?.ontime, 100)} deltaUnit=" đ.%" sub="kỳ trước" spark={k.series.map((x) => x.cRate)} onClick={() => setDetail({ title: "Nhiệm vụ chậm tiến độ", tasks: tasks.filter((a) => isOverdue(a) || a.lates > 0) })} />
         <Stat label="Nhiệm vụ quá hạn" value={k.cur.overdue} icon={AlarmClock} tone="danger" invert delta={dl(k.cur.overdue, k.prev?.overdue)} sub="kỳ trước" spark={k.series.map((x) => x.overdue)} onClick={() => setDetail({ title: "Nhiệm vụ quá hạn", tasks: tasks.filter((a) => isOverdue(a)) })} />
-        <Stat label="Tỷ lệ đã được đánh giá" value={pct(k.cur.evaluated)} icon={UserCheck} tone="info" sub="có kết quả trong kỳ" onClick={() => open("Cán bộ chưa có kết quả đánh giá", (r) => r.cur.total == null)} />
+        <Stat label="Tỷ lệ đã được đánh giá" value={pct(k.cur.evaluated)} progress={k.cur.evaluated == null ? null : k.cur.evaluated * 100} icon={UserCheck} tone="info" sub="có kết quả trong kỳ" onClick={() => open("Cán bộ chưa có kết quả đánh giá", (r) => r.cur.total == null)} />
         <Stat label="Hồ sơ chờ xử lý" value={k.pending} icon={ClipboardList} tone="warning" sub="phiếu, xác nhận, đăng ký" onClick={() => open("Hồ sơ đang chờ xử lý", (r) => ["cho_ld", "tra_lai", "da_dg"].includes(r.cur.status))} />
       </div>
 
@@ -241,13 +286,22 @@ export function Dashboard() {
 
           <TabsContent value="tq" className="space-y-4">
             <div className="grid gap-4 lg:grid-cols-3">
-              <Panel className="lg:col-span-2" title="Xu hướng điểm KPI trung bình 12 tháng" desc="Bấm vào một tháng để chuyển kỳ xem">
-                <Chart><LineChart data={k.series} margin={{ top: 8, right: 12, left: -18, bottom: 0 }} onClick={(e) => { const m = (e as { activePayload?: { payload?: { m?: number } }[] } | null)?.activePayload?.[0]?.payload?.m; if (m) update((d) => { d.ui.periodId = `M${String(m).padStart(2, "0")}`; }); }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" {...AX} /><YAxis domain={[0, 100]} {...AX} /><Tooltip {...TT} /><Legend {...LG} />
-                  <ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" /><ReferenceLine y={70} stroke="var(--chart-2)" strokeDasharray="4 4" />
-                  <Line isAnimationActive={false} type="monotone" dataKey="avg" name="Tổng điểm KPI" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls />
-                  <Line isAnimationActive={false} type="monotone" dataKey="nv" name="Điểm nhiệm vụ (/70)" stroke="var(--chart-2)" strokeWidth={1.5} dot={false} connectNulls /><Line isAnimationActive={false} type="monotone" dataKey="chung" name="Điểm tiêu chí chung (/30)" stroke="var(--chart-3)" strokeWidth={1.5} dot={false} connectNulls />
-                </LineChart></Chart>
+              <Panel className="lg:col-span-2" title="Xu hướng 12 tháng năm 2026" desc="Phần đánh dấu là kỳ đang xem · bấm vào một tháng để chuyển kỳ" actions={<Seg label="Chỉ số xu hướng" value={tm} onChange={setTm} items={[["diem", "Điểm KPI"], ["tyle", "Hoàn thành, đúng hạn"], ["quahan", "Quá hạn"]]} />}>
+                <Chart><ComposedChart data={k.series} margin={{ top: 8, right: 12, left: -18, bottom: 0 }} onClick={(e) => { const m = (e as { activePayload?: { payload?: { m?: number } }[] } | null)?.activePayload?.[0]?.payload?.m; if (m) update((d) => { d.ui.periodId = `M${String(m).padStart(2, "0")}`; }); }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" /><XAxis dataKey="name" {...AX} /><YAxis domain={tm === "quahan" ? [0, "auto"] : [0, 100]} allowDecimals={false} {...AX} /><Tooltip {...TT} formatter={(v: number) => fmt(v)} /><Legend {...LG} />
+                  {per.months.length > 1 ? <ReferenceArea x1={`T${per.months[0]}`} x2={`T${per.months[per.months.length - 1]}`} fill="var(--primary)" fillOpacity={0.08} /> : <ReferenceLine x={`T${per.months[0]}`} stroke="var(--navy)" strokeDasharray="2 3" />}
+                  {tm === "diem" ? [
+                    <ReferenceLine key="r90" y={90} stroke="var(--chart-1)" strokeDasharray="4 4" />, <ReferenceLine key="r70" y={70} stroke="var(--chart-2)" strokeDasharray="4 4" />,
+                    <Line key="avg" isAnimationActive={false} type="monotone" dataKey="avg" name="Tổng điểm KPI" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} connectNulls />,
+                    <Line key="nv" isAnimationActive={false} type="monotone" dataKey="nv" name="Điểm nhiệm vụ (/70)" stroke="var(--chart-2)" strokeWidth={1.5} dot={false} connectNulls />,
+                    <Line key="chung" isAnimationActive={false} type="monotone" dataKey="chung" name="Điểm tiêu chí chung (/30)" stroke="var(--chart-3)" strokeWidth={1.5} dot={false} connectNulls />,
+                  ] : tm === "tyle" ? [
+                    <Line key="done" isAnimationActive={false} type="monotone" dataKey="done" name="Tỷ lệ hoàn thành nhiệm vụ (%)" stroke="var(--chart-1)" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />,
+                    <Line key="cRate" isAnimationActive={false} type="monotone" dataKey="cRate" name="Tỷ lệ đúng hạn (%)" stroke="var(--chart-2)" strokeWidth={2} dot={{ r: 2 }} />,
+                  ] : [
+                    <RBar key="overdue" isAnimationActive={false} dataKey="overdue" name="Nhiệm vụ quá hạn" fill="var(--chart-4)" radius={[3, 3, 0, 0]} maxBarSize={28} />,
+                  ]}
+                </ComposedChart></Chart>
               </Panel>
               <Panel title="Phân bố cá nhân theo khoảng điểm" desc="Điểm KPI định kỳ – bấm để lọc bảng">
                 {rows.some((r) => r.band) ? <Chart><PieChart><Tooltip {...TT} /><Legend {...LG} />
@@ -256,12 +310,21 @@ export function Dashboard() {
                   </Pie></PieChart></Chart> : <Empty title="Chưa có điểm trong kỳ" />}
               </Panel>
             </div>
-            <Panel title={`So sánh điểm KPI giữa các ${level === "org" ? "đơn vị" : level === "unit" ? "phòng, khoa" : "cán bộ"}`} desc={level === "staff" ? "Bấm vào cột để mở hồ sơ cán bộ" : "Bấm vào cột để xem chi tiết cấp dưới (drill-down)"}>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <Panel title="Phân bố điểm KPI" desc={`${scored.length} cán bộ có điểm · trung bình ${fmt(k.cur.avg)} · bấm cột để xem danh sách`}>
+                {scored.length ? <Chart h={260}><BarChart data={bins} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="label" {...AX} interval={0} tickFormatter={(v: string) => v.split("–")[0] ?? v} /><YAxis {...AX} allowDecimals={false} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} />
+                  <RBar isAnimationActive={false} dataKey="n" name="Số cán bộ" radius={[3, 3, 0, 0]} className="cursor-pointer" onClick={(d: { lo?: number; label?: string }) => { const lo = d.lo; if (lo == null) return; open(`Cán bộ có điểm KPI ${lo < 50 ? "dưới 50" : `từ ${d.label}`}`, (r) => r.cur.total != null && binIndex(r.cur.total) === binIndex(lo)); }}>{bins.map((b) => <Cell key={b.label} fill={RANK[bandOf(b.lo, db.config)].color} />)}</RBar></BarChart></Chart> : <Empty title="Chưa có điểm trong kỳ" />}
+              </Panel>
+            <Panel className="lg:col-span-2" title={`So sánh điểm KPI giữa các ${level === "org" ? "đơn vị" : level === "unit" ? "phòng, khoa" : "cán bộ"}`} desc={level === "staff" ? "Bấm vào cột để mở hồ sơ cán bộ" : "Bấm vào cột để xem chi tiết cấp dưới (drill-down)"}>
               <Chart h={260}><BarChart data={groups} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}><CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} /><XAxis dataKey="name" {...AX} interval={0} angle={groups.length > 8 ? -30 : 0} textAnchor={groups.length > 8 ? "end" : "middle"} height={groups.length > 8 ? 64 : 28} /><YAxis domain={[0, 100]} {...AX} /><Tooltip {...TT} cursor={{ fill: "var(--accent)" }} /><Legend {...LG} />
                 <ReferenceLine y={90} stroke="var(--chart-1)" strokeDasharray="4 4" /><ReferenceLine y={70} stroke="var(--chart-2)" strokeDasharray="4 4" />
                 <RBar isAnimationActive={false} dataKey="diem" name="Điểm KPI trung bình" fill="var(--chart-2)" radius={[4, 4, 0, 0]} maxBarSize={44} className="cursor-pointer" onClick={(d: { id?: string }) => d.id && drill(d.id)}>{groups.map((g) => <Cell key={g.id} fill={g.diem >= 90 ? "var(--chart-1)" : g.diem >= 70 ? "var(--chart-2)" : g.diem >= 50 ? "var(--chart-3)" : "var(--chart-4)"} />)}</RBar>
               </BarChart></Chart>
             </Panel>
+            </div>
+            {level !== "staff" ? <Panel title={`Bảng xếp hạng ${level === "org" ? "đơn vị" : "phòng, khoa"}`} desc="Cùng nguồn dữ liệu với biểu đồ · bấm một dòng để xem chi tiết cấp dưới">
+              <DataTable rows={groups} cols={ucols} rowKey={(g) => g.id} pageSize={10} dense doc={{ org: tdoc.org, title: `Bảng xếp hạng ${level === "org" ? "đơn vị" : "phòng, khoa"} theo điểm KPI`, subtitle: tdoc.subtitle }} onRowClick={(g) => drill(g.id)} />
+            </Panel> : null}
           </TabsContent>
 
           <TabsContent value="cn" className="space-y-4">
@@ -336,27 +399,31 @@ export function Dashboard() {
           </TabsContent>
         </Tabs>
 
-        <Panel title={<span className="flex items-center gap-1.5"><AlertTriangle className="h-4 w-4 text-warning" />Cảnh báo và việc cần xử lý</span>} bodyClass="p-0" className="self-start">
+        <Panel title={<span className="flex items-center gap-1.5"><AlertTriangle className="h-4 w-4 text-warning" />Cảnh báo nghiệp vụ<Pill cls="border-destructive/30 bg-destructive/10 text-destructive">{alerts.filter((a) => a.n > 0).length}</Pill></span>} bodyClass="p-0" className="self-start">
+          <div className="border-b p-2"><Seg label="Mức độ cảnh báo" value={sev} onChange={setSev} items={[["all", "Tất cả"], ["danger", `Khẩn ${sevN("danger")}`], ["warning", `Chú ý ${sevN("warning")}`], ["info", `Theo dõi ${sevN("info")}`]]} /></div>
           <ul>
-            {alerts.map((a) => (
-              <li key={a.t}><button type="button" onClick={() => clickAlert(a)} className="flex w-full cursor-pointer items-center gap-2 border-b px-3 py-2 text-left text-xs last:border-0 hover:bg-accent/50">
+            {shownAlerts.map((a) => (
+              <li key={a.t}><button type="button" onClick={() => clickAlert(a)} className={cn("flex w-full cursor-pointer items-center gap-2 border-b border-l-2 px-3 py-2 text-left text-xs last:border-b-0 hover:bg-accent/50", a.n === 0 ? "border-l-transparent text-muted-foreground" : a.tone === "danger" ? "border-l-destructive" : a.tone === "warning" ? "border-l-warning" : "border-l-info")}>
                 <span className={cn("flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-[11px] font-semibold", a.n === 0 ? "bg-muted text-muted-foreground" : a.tone === "danger" ? "bg-destructive/10 text-destructive" : a.tone === "warning" ? "bg-warning/15 text-warning" : "bg-info/10 text-info")}>{a.n}</span>
                 <span className="min-w-0 flex-1"><span className="block">{a.t}</span>{a.note ? <span className="block text-[11px] text-muted-foreground">{a.note}</span> : null}</span>
                 <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               </button></li>
             ))}
+            {shownAlerts.length === 0 ? <li><Empty title="Không có cảnh báo ở mức này" /></li> : null}
           </ul>
         </Panel>
       </div>
 
-      <Panel title="Bảng tổng hợp kết quả đánh giá KPI" desc={`${rows.length} cán bộ · ${per.name} · bấm họ tên để xem hồ sơ đánh giá chi tiết`}>
-        <DataTable rows={rows} cols={cols} rowKey={(r) => r.s.id} doc={tdoc} selectable pageSize={15} onRowClick={(r) => openStaff(r.s.id)}
+      <Panel title="Bảng tổng hợp kết quả đánh giá KPI theo cán bộ" desc={`${tableRows.length}/${rows.length} cán bộ · ${per.name} · bấm họ tên để xem hồ sơ đánh giá chi tiết`}
+        actions={<Seg label="Nhóm xem nhanh" value={view} onChange={setView} items={VIEWS.map((v) => [v.k, `${v.l} (${rows.filter(v.fn).length})`])} />}>
+        <DataTable rows={tableRows} cols={cols} rowKey={(r) => r.s.id} doc={tdoc} selectable pageSize={15} onRowClick={(r) => openStaff(r.s.id)}
           bulk={(sel, clear) => <Button size="sm" variant="outline" className="h-6 bg-card" onClick={() => { remind(sel.map((r) => r.s.id), "Nhắc hoàn thành tự đánh giá", `Đề nghị hoàn thành phiếu tự đánh giá ${per.name}.`, "/cong-viec/tu-danh-gia"); clear(); }}>Gửi nhắc việc</Button>} />
       </Panel>
 
       <Dialog open={detail != null} onOpenChange={(o) => !o && setDetail(null)}>
         <DialogContent className="max-w-5xl">
           <DialogHeader><DialogTitle>{detail?.title}</DialogTitle><DialogDescription>{per.name} · {scopeLabel} · dữ liệu chi tiết tạo thành chỉ số</DialogDescription></DialogHeader>
+          {detail?.units ? <DataTable rows={detail.units} cols={ucols} rowKey={(g) => g.id} pageSize={12} maxHeight="50vh" dense doc={{ org: tdoc.org, title: detail.title, subtitle: tdoc.subtitle }} onRowClick={(g) => { const u = db.units.find((x) => x.id === g.id); setDetail(null); if (u) setBoth({ org: u.orgId, unit: u.id }); }} /> : null}
           {detail?.staff ? <DataTable rows={detail.staff} rowKey={(r) => r.s.id} pageSize={10} maxHeight="50vh" dense doc={{ org: tdoc.org, title: detail.title, subtitle: tdoc.subtitle }} onRowClick={(r) => { setDetail(null); openStaff(r.s.id); }} cols={[cols[1]!, { ...cols[2]!, sticky: false }, cols[3]!, cols[4]!, cols[6]!, cols[7]!, cols[8]!, cols[14]!, cols[15]!, cols[16]!, cols[19]!]} /> : null}
           {detail?.tasks ? <DataTable rows={detail.tasks} rowKey={(a) => a.id} pageSize={10} maxHeight="50vh" dense doc={{ org: tdoc.org, title: detail.title, subtitle: tdoc.subtitle }} onRowClick={(a) => { setDetail(null); openTask(a.id); }} cols={[
             { key: "n", header: "Nhiệm vụ", value: (a) => a.name, cell: (a) => <span className="font-medium text-info">{a.name}</span> },

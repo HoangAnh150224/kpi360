@@ -51,9 +51,9 @@ export function Spark({ data, className }: { data: number[]; className?: string 
   return <svg viewBox="0 0 60 20" className={cn("h-5 w-16", className)} aria-hidden><polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
-export function Stat({ label, value, sub, icon: Icon, delta, deltaUnit = "", invert, spark, tone = "primary", onClick }: {
+export function Stat({ label, value, sub, icon: Icon, delta, deltaUnit = "", invert, spark, progress, tone = "primary", onClick }: {
   label: string; value: ReactNode; sub?: ReactNode; icon: LucideIcon; delta?: number | null | undefined; deltaUnit?: string; invert?: boolean;
-  spark?: number[] | undefined; tone?: "primary" | "info" | "warning" | "danger" | "navy"; onClick?: (() => void) | undefined;
+  spark?: number[] | undefined; progress?: number | null | undefined; tone?: "primary" | "info" | "warning" | "danger" | "navy"; onClick?: (() => void) | undefined;
 }) {
   const tones = { primary: "bg-primary/10 text-primary", info: "bg-info/10 text-info", warning: "bg-warning/15 text-warning", danger: "bg-destructive/10 text-destructive", navy: "bg-navy/10 text-navy" };
   const good = delta == null ? null : invert ? delta <= 0 : delta >= 0;
@@ -68,6 +68,7 @@ export function Stat({ label, value, sub, icon: Icon, delta, deltaUnit = "", inv
         <span className="text-2xl font-semibold leading-none tracking-tight text-foreground">{value}</span>
         {spark ? <Spark data={spark} className={tone === "danger" ? "text-destructive" : "text-primary"} /> : null}
       </div>
+      {progress != null ? <Bar value={progress} className="h-1" tone={progress >= 90 ? "bg-primary" : progress >= 70 ? "bg-info" : progress >= 50 ? "bg-warning" : "bg-destructive"} /> : null}
       <div className="flex min-h-4 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
         {delta != null ? (
           <span className={cn("inline-flex items-center font-medium", good ? "text-primary" : "text-destructive")}>

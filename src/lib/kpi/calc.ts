@@ -60,6 +60,19 @@ export function excellentCap(nGood: number, ratePct: number): number {
   return Math.floor((nGood * ratePct) / 100);
 }
 
+export interface Bin { lo: number; hi: number; label: string; n: number }
+/** Vị trí khoảng điểm: 0 là dưới 50, sau đó mỗi khoảng 5 điểm (50–55 ... 95–100). */
+export function binIndex(total: number): number {
+  return total < 50 ? 0 : Math.min(10, 1 + Math.floor((total - 50) / 5));
+}
+/** Phân bố điểm theo khoảng; tổng số của các khoảng luôn bằng số điểm đầu vào. */
+export function scoreBins(totals: number[]): Bin[] {
+  const bins: Bin[] = [{ lo: 0, hi: 50, label: "<50", n: 0 }];
+  for (let lo = 50; lo < 100; lo += 5) bins.push({ lo, hi: lo + 5, label: `${lo}–${lo + 5}`, n: 0 });
+  for (const t of totals) { const b = bins[binIndex(t)]; if (b) b.n++; }
+  return bins;
+}
+
 export function generalOf(e: Evaluation | undefined): number {
   const arr = e?.mgr ?? e?.self;
   return arr ? round2(arr.reduce((s, x) => s + x, 0)) : 0;

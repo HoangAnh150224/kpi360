@@ -41,3 +41,4 @@ use the editor.
 - "Today" is the fixed demo date `DEMO_TODAY` in `format.ts`, not the real clock. Why: overdue/due-soon data must stay stable.
 - Exports go through `src/lib/kpi/export.ts` (xlsx, csv, jsPDF with the embedded Be Vietnam Pro font, A4 print). Tables get them for free via `DataTable`'s `doc` prop.
 - Colors only through tokens in `src/styles.css` (navy, primary teal, info blue, warning, destructive, chart-1..6).
+- Dashboard charts, KPI cards, ranking table and drill-down dialogs all derive from the same filtered `rows`/`tasks` in `Dashboard.tsx` (`mkGroups`, `scoreBins` in `calc.ts`); a new widget must reuse them and open a detail list on click. Why: numbers must reconcile across widgets.
